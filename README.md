@@ -1,0 +1,73 @@
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" width="120" alt="白い熊 走査 icon" />
+
+# 白い熊 走査
+
+**A fast book scanner for Android, in black and yellow: click, click, click — two facing pages per shot, and a PDF at the end.**
+
+The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut.
+
+**📥 Latest release: [`0.0.0+033`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+
+</div>
+
+---
+
+Made for photographing a bought book page by page and reading it as a PDF afterwards. This is
+not a fork: the app is written from scratch, in Kotlin and Jetpack Compose, with the camera
+through CameraX. Finding the paper in a shot is the work of
+[FairScan](https://github.com/pynicolas/FairScan)'s segmentation network, which the app carries
+with it.
+
+## What it does
+
+- **A shutter that never waits.** A press hands the shot on and is free again; writing,
+  measuring and everything later run behind it. An arrow on the screen says where the top of the
+  page is — a phone held flat over a book does not know.
+- **A blurred shot is told at once.** The phone vibrates twice, and the next press takes that
+  shot again, before the page is turned.
+- **The pages make themselves.** Behind every shot the book is found, the spread laid flat and
+  split at the fold, the lines of text levelled, and each page cut down to its print — the text
+  pages of a book all to one size. Thumbs that hold the book open are taken away. Print becomes
+  black and white, pictures stay in colour or grey.
+- **The originals are never altered.** Every shot stays as the camera gave it until it is
+  deleted by hand; everything later works on copies and on values that can be set anew.
+- **A review that can be narrowed.** The pages in a grid, with a filter for the blurred ones,
+  the ones corrected by hand and the ones left out; on a wide screen the page stands beside the
+  grid.
+- **Corrections by hand, where the automatics miss.** The cut with a magnifier, a fine turn,
+  regions erased to paper, quarter turns, the weight of the print, the tones of a picture, text
+  or colour or grey — for one page, or for all the selected ones at once. The book's outline in
+  a shot can be set by hand too.
+- **A PDF of pictures, written by the app's own writer.** Print goes in black and white as fax
+  (CCITT Group 4) — nothing of it is lost; pictures as JPEG. Four qualities, each a bound in
+  dots per inch, with the size of the file told before it is written. A book read from the
+  right says so in the file.
+- **A PDF taken in as a book.** A book scanned in part need not be scanned again: import the
+  PDF — from the app, by sharing or by opening it —, add shots, export it again. The pages come
+  in as the very pictures they are in the file, so a round of export and import loses nothing.
+- **Nothing leaves the phone.** The app has no network permission.
+- **Black and yellow, and every colour and measure adjustable** on the app's UI page. English
+  and Japanese.
+
+[`CHANGELOG-shiroikuma.md`](CHANGELOG-shiroikuma.md) says what every build brought.
+
+## Built with
+
+[FairScan](https://github.com/pynicolas/FairScan)'s image processing and segmentation model
+(GPL-3.0-or-later), [OpenCV](https://opencv.org), AndroidX CameraX and Jetpack Compose — the
+details are in [`licenses/NOTICE.txt`](licenses/NOTICE.txt). The app is under the GNU General
+Public License, version 3 or later.
+
+## Building
+
+```bash
+git clone https://github.com/ShiroiKuma0/shiroikuma-sosa.git
+cd shiroikuma-sosa
+./gradlew assembleDebug
+```
+
+JDK 21 and the Android SDK are needed. A release build (`./gradlew assembleRelease`) is signed
+with a keystore of your own, named in a `keystore.properties` beside `gradle.properties` — see
+the head of `app/build.gradle.kts`.
