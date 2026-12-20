@@ -35,6 +35,8 @@ data class PageRecord(
     val hand: String = "",
     /** A colour page kept in grey ([Fix.GREY]). */
     val grey: Boolean = false,
+    /** The share of the page that is coloured within it, without what hangs on its rim; below 0 in a record made before this was measured. */
+    val within: Double = -1.0,
 )
 
 /**
@@ -61,9 +63,11 @@ data class Fix(
     val dark: Int = 0,
     /** The tones of a colour or grey page: each −100 to 100, 0 for as it is; [paper], 0 to 100, lifts the paper towards white. */
     val bright: Int = 0, val contrast: Int = 0, val sat: Int = 0, val paper: Int = 0,
+    /** The language of the page's text where it is not the book's: a code of `Texts.LANGUAGES`, `none` for a page that is not read, empty for the book's. */
+    val language: String = "",
 ) {
     /** Whether anything is set at all. */
-    val empty: Boolean get() = cut == null && !whole && kind.isEmpty() && !out && erase.isEmpty() && turn == 0 && !toned
+    val empty: Boolean get() = cut == null && !whole && kind.isEmpty() && !out && erase.isEmpty() && turn == 0 && !toned && language.isEmpty()
     /** Whether the page's picture is other than the pipeline alone would make it. */
     val shaped: Boolean get() = cut != null || whole || kind.isNotEmpty() || erase.isNotEmpty() || turn != 0 || toned
     /** Whether the fine turn, the print's weight or a tone is set. */
@@ -114,6 +118,7 @@ object FixJson {
                 put("whole", f.whole); put("kind", f.kind); put("out", f.out); put("turn", f.turn)
                 put("tilt", f.tilt); put("dark", f.dark); put("bright", f.bright); put("contrast", f.contrast); put("sat", f.sat); put("paper", f.paper)
                 put("erase", JSONArray().apply { f.erase.forEach { put(RecordsJson.ints(it)) } })
+                put("language", f.language)
             })
         }
     }
@@ -126,7 +131,8 @@ object FixJson {
         val cut = RecordsJson.ints(o, "cut", 4)?.takeIf { it[2] > it[0] && it[3] > it[1] }
         val erase = o.optJSONArray("erase")?.let { e -> (0 until e.length()).mapNotNull { k -> e.optJSONArray(k)?.takeIf { it.length() == 4 }?.let { r -> IntArray(4) { r.optInt(it) } }?.takeIf { it[2] > it[0] && it[3] > it[1] } } }.orEmpty()
         Fix(shot, o.optLong("time"), side, cut, o.optBoolean("whole"), o.optString("kind").takeIf { it == Fix.TEXT || it == Fix.COLOUR || it == Fix.GREY } ?: "", o.optBoolean("out"), erase, o.optInt("turn").coerceIn(0, 3),
-            o.optInt("tilt").coerceIn(-Fix.TILT_MOST, Fix.TILT_MOST), o.optInt("dark").coerceIn(-100, 100), o.optInt("bright").coerceIn(-100, 100), o.optInt("contrast").coerceIn(-100, 100), o.optInt("sat").coerceIn(-100, 100), o.optInt("paper").coerceIn(0, 100))
+            o.optInt("tilt").coerceIn(-Fix.TILT_MOST, Fix.TILT_MOST), o.optInt("dark").coerceIn(-100, 100), o.optInt("bright").coerceIn(-100, 100), o.optInt("contrast").coerceIn(-100, 100), o.optInt("sat").coerceIn(-100, 100), o.optInt("paper").coerceIn(0, 100),
+            language = o.optString("language").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "")
             .takeIf { !it.empty }
     }
 }
@@ -166,7 +172,7 @@ object RecordsJson {
                 put("pages", JSONArray().apply {
                     r.pages.forEach { p ->
                         put(JSONObject().apply {
-                            put("side", p.side); put("rect", ints(p.rect)); put("share", p.share)
+                            put("side", p.side); put("rect", ints(p.rect)); put("share", p.share); put("within", p.within)
                             put("colour", p.colour); put("local", p.local); put("done", p.done)
                             put("page", ints(p.page)); put("box", ints(p.box)); put("scale", p.scale); put("trim", ints(p.trim))
                             put("top_kind", p.topKind); put("top_row", p.topRow); put("bottom_kind", p.bottomKind); put("bottom_row", p.bottomRow)
@@ -191,7 +197,7 @@ object RecordsJson {
                 val p = pages.optJSONObject(j) ?: return@mapNotNull null
                 val side = p.optString("side").takeIf { it == "L" || it == "R" || it == "S" } ?: return@mapNotNull null
                 PageRecord(
-                    side = side, rect = ints(p, "rect", 4) ?: return@mapNotNull null, share = p.optDouble("share", 0.0),
+                    side = side, rect = ints(p, "rect", 4) ?: return@mapNotNull null, share = p.optDouble("share", 0.0), within = p.optDouble("within", -1.0),
                     colour = p.optBoolean("colour"), local = p.optBoolean("local", true), done = p.optBoolean("done"),
                     page = ints(p, "page", 4), box = ints(p, "box", 4), scale = p.optDouble("scale", 0.0), trim = ints(p, "trim", 2),
                     topKind = p.optString("top_kind"), topRow = p.optInt("top_row"), bottomKind = p.optString("bottom_kind"), bottomRow = p.optInt("bottom_row"),

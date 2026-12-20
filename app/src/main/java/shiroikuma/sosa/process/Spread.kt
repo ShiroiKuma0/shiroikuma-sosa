@@ -62,7 +62,8 @@ class Segmenter(onnx: ByteArray) {
 }
 
 /** One page's place in the flattened spread: [side] is L, R or S (a single page). */
-class PageArea(val side: Char, val rect: IntArray, val colour: Double)
+/** [colour] is the share of the page that is coloured, [within] the part of it that lies in the page and does not hang on its rim. */
+class PageArea(val side: Char, val rect: IntArray, val colour: Double, val within: Double = -1.0)
 
 /**
  * What the first pass finds in a shot: the book's outline in the upright picture, the fold, the pages — and the finger mask
@@ -157,9 +158,42 @@ object Spread {
                     }
                 } finally { more.release() }
             }
+            // An outline that is believed, but whose mask does not fill it: the network has lost a corner of a page that stands up,
+            // and the outline came right all the same, from the long edges. The page's own edge would follow the cut, and what is
+            // printed beyond it would be lost. The paper around the mask is asked here too, and taken where it fills the outline.
+            val away = away(wide, quad, picture)
+            if (away > AWAY) grown(wide, picture)?.let { more ->
+                try {
+                    val then = away(more, quad, picture)
+                    if (then < away / 2) {
+                        val a = Math.round(256 * Segmenter.ROOM / (1 + 2 * Segmenter.ROOM)).toInt()
+                        val middle = Mat(); Imgproc.resize(more.submat(Rect(a, a, 256 - 2 * a, 256 - 2 * a)), middle, Size(256.0, 256.0), 0.0, 0.0, Imgproc.INTER_NEAREST)
+                        mask.release()
+                        val filled = closed(middle)?.let { c -> c.first.release(); middle.release(); c.second } ?: middle
+                        return filled to quad
+                    }
+                } finally { more.release() }
+            }
             val filled = closed(mask)?.let { c -> c.first.release(); mask.release(); c.second } ?: mask
             return filled to quad
         } finally { wide.release() }
+    }
+
+    /** A mask that stays further than this from a corner of its outline, as a share of the outline's diagonal, has lost that corner. */
+    private const val AWAY = 0.08
+
+    /** How far the mask [wide] stays away from the corner of the outline [quad] it reaches least, as a share of the outline's diagonal. */
+    fun away(wide: Mat, quad: DoubleArray, picture: Mat): Double = bag { b ->
+        val r = Segmenter.ROOM; val w = picture.cols() * (1 + 2 * r); val h = picture.rows() * (1 + 2 * r)
+        val x = DoubleArray(4) { i -> (quad[2 * i] + picture.cols() * r) / w * wide.cols() }; val y = DoubleArray(4) { i -> (quad[2 * i + 1] + picture.rows() * r) / h * wide.rows() }
+        val off = b.mat(); Core.bitwise_not(wide, off)
+        val far = b.mat(); Imgproc.distanceTransform(off, far, Imgproc.DIST_L2, 3)
+        var worst = 0.0
+        for (i in 0 until 4) {
+            val cx = Math.round(x[i]).toInt().coerceIn(0, wide.cols() - 1); val cy = Math.round(y[i]).toInt().coerceIn(0, wide.rows() - 1)
+            worst = max(worst, far.get(cy, cx)[0])
+        }
+        worst / max(1.0, max(hypot(x[2] - x[0], y[2] - y[0]), hypot(x[3] - x[1], y[3] - y[1])))
     }
 
     /** An outline whose corners are further than this from a right angle, in degrees, is not believed at once. Good outlines stay within 10. */
@@ -388,15 +422,53 @@ object Spread {
         val pages = rects.mapIndexed { i, r ->
             val ix = ((r[2] - r[0]) * .04).toInt(); val iy = ((r[3] - r[1]) * .04).toInt()
             val inner = Rect(r[0] + ix, r[1] + iy, max(1, r[2] - r[0] - 2 * ix), max(1, r[3] - r[1] - 2 * iy))
-            PageArea(if (one) 'S' else "LR"[i], r, Core.mean(col.submat(inner)).`val`[0] / 255.0)
+            val part = col.submat(inner)
+            try { PageArea(if (one) 'S' else "LR"[i], r, Core.mean(part).`val`[0] / 255.0, within(part)) } finally { part.release() }
         }
         val hands = try { fingers(f, col) } finally { col.release() }
         return SpreadInfo(quad, f.w, f.h, gx, pages, hands)
     }
 
-    /** Which pages of a book are colour pages: all of them in a book of colour pages, else those with clearly much colour. */
-    fun kinds(shares: List<Double>): List<Boolean> {
-        val colourBook = shares.isNotEmpty() && Num.median(shares.toDoubleArray()) > 0.01
+    /** The rim of a page: this share of its width and of its height along every edge ([within]). */
+    private const val RIM = 0.15
+
+    /**
+     * The share of a page's area that is coloured — [col], its coloured points — without what lies in the page's rim alone:
+     * a flap of the cover under the page, a thumb, a strip of the table. Such things are no part of the page and say nothing
+     * about the book: the purple flap of a paperback, 3 in 100 of every right page, made a book of plain print a book of
+     * colour pages (白い熊's “Japanese vertical”, 2026-12-20). A picture that runs out over the edge reaches further into
+     * the page than the rim, and counts whole. Single coloured points — the camera's noise at the rims of letters — do not
+     * count either: a piece counts where it fills a quarter of a block of 4 by 4 points.
+     */
+    private fun within(col: Mat): Double = bag { b ->
+        val small = b.mat()
+        Imgproc.resize(col, small, Size(max(1, col.cols() / 4).toDouble(), max(1, col.rows() / 4).toDouble()), 0.0, 0.0, Imgproc.INTER_AREA)
+        val solid = b.mat(); Imgproc.threshold(small, solid, 63.0, 255.0, Imgproc.THRESH_BINARY)
+        val labels = b.mat(); val stats = b.mat(); val middles = b.mat()
+        val n = Imgproc.connectedComponentsWithStats(solid, labels, stats, middles, 8, CvType.CV_32S)
+        Breath.take()
+        val w = small.cols(); val h = small.rows(); val rx = (w * RIM).toInt(); val ry = (h * RIM).toInt()
+        val all = IntArray(n * 5); if (n > 0) stats.get(0, 0, all)
+        val counts = BooleanArray(n) { k ->
+            val x0 = all[5 * k]; val y0 = all[5 * k + 1]; val x1 = x0 + all[5 * k + 2]; val y1 = y0 + all[5 * k + 3]
+            k > 0 && !(x1 <= rx || x0 >= w - rx || y1 <= ry || y0 >= h - ry)
+        }
+        val part = IntArray(w * h); labels.get(0, 0, part)
+        val full = ByteArray(w * h); small.get(0, 0, full)
+        var sum = 0L
+        for (i in part.indices) if (counts[part[i]]) sum += full[i].toInt() and 255
+        sum / 255.0 / (w.toLong() * h)
+    }
+
+    /**
+     * Which pages of a book are colour pages: all of them in a book of colour pages, else those with clearly much colour
+     * ([shares]). What the book is, is told by the colour within its pages ([within]): over the test books the middle page
+     * of a book of print has at most 2 in 1000 of it, that of the one book of colour pages 10 in 1000. A book with records
+     * made before that was measured (below 0) is told by its shares as it was, where a book of print came up to 8 in 1000.
+     */
+    fun kinds(shares: List<Double>, within: List<Double> = emptyList()): List<Boolean> {
+        val measured = within.size == shares.size && within.all { it >= 0 }
+        val colourBook = shares.isNotEmpty() && (if (measured) Num.median(within.toDoubleArray()) > 0.005 else Num.median(shares.toDoubleArray()) > 0.01)
         return shares.map { colourBook || it > 0.06 }
     }
 }

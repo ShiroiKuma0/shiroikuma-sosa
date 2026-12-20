@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -51,6 +52,12 @@ import shiroikuma.sosa.sk.SkRole
 import shiroikuma.sosa.sk.SkSize
 import shiroikuma.sosa.sk.SkUi
 import shiroikuma.sosa.sk.skIconFrame
+import shiroikuma.sosa.sk.ChoiceMark
+import shiroikuma.sosa.sk.SkDialog
+import shiroikuma.sosa.sk.SkPill
+import shiroikuma.sosa.sk.skPillFrame
+import shiroikuma.sosa.sk.skPillShape
+import shiroikuma.sosa.work.Texts
 
 /** The title bar of a screen: a round back button where there is a way back, the title, and what the screen adds at the right. */
 @Composable
@@ -168,6 +175,42 @@ internal fun SelectionBar(count: String, onClear: () -> Unit, menu: @Composable 
         Box {
             shiroikuma.sosa.sk.SkPill(androidx.compose.ui.res.stringResource(shiroikuma.sosa.R.string.selection_actions), main = true, opens = true, icon = androidx.compose.material.icons.Icons.Rounded.MoreVert) { open = true }
             shiroikuma.sosa.sk.SkMenu(open, { open = false }) { menu { open = false } }
+        }
+    }
+}
+
+/** The name of a language of the pages' text, by its code in [Texts]; the empty code is named by [unset]. */
+@Composable
+fun languageName(code: String, unset: Int = R.string.language_auto): String = stringResource(when (code) {
+    "ja" -> R.string.language_ja; "en" -> R.string.language_en; "cs" -> R.string.language_cs; "ru" -> R.string.language_ru; "de" -> R.string.language_de
+    Texts.NONE -> R.string.language_none
+    else -> unset
+})
+
+/**
+ * The language of a book's text, or of single pages: what the pages say themselves ([unset] names that choice — "Automatic"
+ * for a book, "As the book" for a page), one of the languages, or "No text" for what is not read at all. [note] says under
+ * the title what the choice is for.
+ */
+@Composable
+internal fun LanguageDialog(title: String, current: String?, unset: Int, note: String, onDismiss: () -> Unit, onChoose: (String) -> Unit) {
+    SkDialog(
+        onDismiss = onDismiss, title = title, icon = androidx.compose.material.icons.Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE),
+        buttons = { SkPill(stringResource(R.string.sk_cancel), onClick = onDismiss) },
+    ) {
+        Text(note, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
+        Spacer(Modifier.size(8.dp))
+        (listOf("") + Texts.LANGUAGES + Texts.NONE).forEach { code ->
+            val chosen = code == current
+            Row(
+                Modifier.fillMaxWidth().clip(skPillShape()).then(if (chosen) Modifier.skPillFrame(true, SkUi.color(SkRole.PILL_FRAME)) else Modifier)
+                    .clickable { onChoose(code) }.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChoiceMark(chosen)
+                Spacer(Modifier.width(10.dp))
+                Text(languageName(code, unset), fontWeight = if (chosen) FontWeight.Bold else null)
+            }
         }
     }
 }

@@ -146,6 +146,21 @@ class CameraSession(private val context: Context) {
     private var toldDioptres = -1f
     private var toldState = ""
 
+    // The lens the frames come through. The phone's rear camera "0" is three lenses under one name, and goes over to the
+    // widest — its macro lens — by itself when something is nearer than the main lens can focus; from there this app got a
+    // black picture, and the phone never went back (白い熊's shoot of 2026-12-20, 16:15: frames at 30 a second, focal length
+    // 1.95 mm instead of 5.75, sensitivity at its top, the shot black). So the main lens is opened by itself where the phone
+    // offers it as a camera of its own ([alone]) — a single lens has nothing to go over to —, and where it is not, a frame
+    // from another lens has the camera bound again.
+    @Volatile private var focalNow = 0f
+    @Volatile private var mainFocal = 0f
+    /** Whether the camera asked for is the main lens by itself, and whether that one would not start in this session. */
+    private var solo = false
+    private var soloFailed = false
+
+    /** Whether the frames come through another lens than the main one. */
+    private fun astray(): Boolean { val now = focalNow; val main = mainFocal; return main > 0f && now > 0f && kotlin.math.abs(now - main) > 0.05f * main }
+
     /** Looks at the preview every [WATCH_MS]: a line in the trace when its light, its lens or its pace changes much, and the camera
      *  bound anew when no frame has come for [STALL_MS]. */
     private val watch = object : Runnable {
@@ -167,6 +182,19 @@ class CameraSession(private val context: Context) {
                 again?.invoke()
                 return
             }
+            // the main lens by itself gave no frame at all: the phone does not let it be used so, and the camera of all lenses is taken
+            if (solo && !soloFailed && lastFrame == 0L && now - boundAt > NEVER_MS) {
+                soloFailed = true
+                Diag.note(context, "the main lens by itself gave no frame in ${now - boundAt} ms — the camera of all lenses is bound instead")
+                again?.invoke()
+                return
+            }
+            if (astray() && now - boundAt > ASTRAY_MS) {
+                Diag.note(context, "another lens: the frames come at ${"%.2f".format(focalNow)} mm, the main lens is ${"%.2f".format(mainFocal)} mm — the camera is bound again")
+                focalNow = 0f
+                again?.invoke()
+                return
+            }
             main.postDelayed(this, WATCH_MS)
         }
     }
@@ -177,6 +205,7 @@ class CameraSession(private val context: Context) {
             lastFrame = SystemClock.elapsedRealtime(); frames++
             exposureNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: 0L
             iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0
+            focalNow = result.get(CaptureResult.LENS_FOCAL_LENGTH) ?: 0f
             aeState = result.get(CaptureResult.CONTROL_AE_STATE) ?: 0
             awbState = result.get(CaptureResult.CONTROL_AWB_STATE) ?: 0
             val af = result.get(CaptureResult.CONTROL_AF_STATE) ?: CaptureResult.CONTROL_AF_STATE_INACTIVE
@@ -230,12 +259,19 @@ class CameraSession(private val context: Context) {
                 if (lamp) cam.cameraControl.enableTorch(true)
                 measureExposure()
                 ready = true
-                lastFrame = 0L; frames = 0; boundAt = SystemClock.elapsedRealtime(); toldLight = 0.0; toldDioptres = -1f
+                lastFrame = 0L; frames = 0; focalNow = 0f; boundAt = SystemClock.elapsedRealtime(); toldLight = 0.0; toldDioptres = -1f
                 again = { bind(owner, size, mode, manual, torch, onReady) }
                 shown = { owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
                 main.removeCallbacks(watch); main.postDelayed(watch, WATCH_MS)
                 onReady(this)
-            }.onFailure { failure = it.message ?: it.toString(); ready = false }
+            }.onFailure {
+                // the main lens by itself would not start: once more, with the camera of all lenses
+                if (solo && !soloFailed) {
+                    soloFailed = true
+                    Diag.note(context, "the main lens by itself did not start (${it.message ?: it}) — the camera of all lenses is bound instead")
+                    bind(owner, size, focus, manualDioptres, lamp, onReady)
+                } else { failure = it.message ?: it.toString(); ready = false }
+            }
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -257,10 +293,41 @@ class CameraSession(private val context: Context) {
     /** The end of the session. */
     fun release() = unbind()
 
-    /** The main rear camera: by Android's convention the one numbered 0; the first rear one where there is no such. */
+    /**
+     * The main rear camera: by Android's convention the one numbered 0, the first rear one where there is no such — and where
+     * that is several lenses under one name, its main lens by itself, if the phone offers it ([alone]).
+     */
     private fun mainRear(): CameraSelector = CameraSelector.Builder().requireLensFacing(CameraSelector.LENS_FACING_BACK)
-        .addCameraFilter { infos -> infos.filter { runCatching { Camera2CameraInfo.from(it).cameraId }.getOrNull() == "0" }.ifEmpty { infos.take(1) } }
+        .addCameraFilter { infos ->
+            val zero = infos.firstOrNull { runCatching { Camera2CameraInfo.from(it).cameraId }.getOrNull() == "0" } ?: infos.firstOrNull() ?: return@addCameraFilter infos
+            val one = if (soloFailed) null else runCatching { alone(infos, zero) }.getOrNull()
+            solo = one != null
+            listOf(one ?: zero)
+        }
         .build()
+
+    /**
+     * The main lens of the camera [all] as a camera of its own, among [infos]: one of the lenses [all] is made of, with the
+     * focal length and the sensor [all] itself names first. Null where [all] is a single lens, or the phone offers no such camera.
+     */
+    private fun alone(infos: List<androidx.camera.core.CameraInfo>, all: androidx.camera.core.CameraInfo): androidx.camera.core.CameraInfo? {
+        if (android.os.Build.VERSION.SDK_INT < 28) return null
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+        val allId = Camera2CameraInfo.from(all).cameraId
+        val of = manager.getCameraCharacteristics(allId)
+        fun several(c: CameraCharacteristics) = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.contains(CameraMetadata.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA) == true
+        if (!several(of)) return null
+        val focal = of.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return null
+        val sensor = of.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        val parts = of.physicalCameraIds
+        return infos.firstOrNull { info ->
+            val id = Camera2CameraInfo.from(info).cameraId
+            if (id == allId || id !in parts) return@firstOrNull false
+            val c = manager.getCameraCharacteristics(id)
+            val f = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: return@firstOrNull false
+            !several(c) && kotlin.math.abs(f - focal) < 0.02f * focal && c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE) == sensor
+        }
+    }
 
     /** About twelve megapixels at 4:3, or the largest the camera gives. Sizes are counted the way the sensor lies. */
     private fun selector(size: CaptureSize): ResolutionSelector = when (size) {
@@ -282,6 +349,7 @@ class CameraSession(private val context: Context) {
         val array = info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
         val regions = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0
         nearestDioptres = nearest
+        mainFocal = info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull() ?: 0f
         manualAvailable = nearest > 0f && CameraMetadata.CONTROL_AF_MODE_OFF in afModes
         // Nearly the whole picture: the middle of a spread is the gutter and often blank paper, with
         // nothing to focus on (the middle half alone left such spreads blurred — "Test 3", 2026-12-20).
@@ -298,7 +366,7 @@ class CameraSession(private val context: Context) {
         val map = info.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val jpeg = (map?.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() + map?.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty().toList())
             .sortedByDescending { it.width.toLong() * it.height }.take(8).joinToString(" ") { "${it.width}x${it.height}" }
-        facts = "camera ${info.cameraId}, level $level, af modes ${afModes.joinToString(",")}, af regions $regions, " +
+        facts = "camera ${info.cameraId}${if (solo) " (the main lens by itself)" else ""}, focal length $mainFocal mm, level $level, af modes ${afModes.joinToString(",")}, af regions $regions, " +
             "nearest ${nearest} dioptres, calibration ${info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)}, " +
             "capabilities ${info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.joinToString(",")}, " +
             "array ${array?.width()}x${array?.height()}, jpeg sizes $jpeg, shot size ${shotSize?.width}x${shotSize?.height}"
@@ -427,6 +495,8 @@ class CameraSession(private val context: Context) {
     fun shoot(waitLimitMs: Int, onResult: (Captured?) -> Unit) {
         val press = SystemClock.elapsedRealtime()
         val afAtPress = lastAf
+        // through another lens the picture is black: no shot is taken, and the watch brings the main lens back
+        if (astray()) { executor.execute { onResult(null) }; return }
         if (mode == FocusMode.LOCKED && !held) {
             val late = Waiting(press, afAtPress, onResult)
             waiting += late
@@ -466,6 +536,10 @@ class CameraSession(private val context: Context) {
         private const val SETTLE_MIN = 500L
         private const val WATCH_MS = 700L
         private const val STALL_MS = 2000L
+        /** No frame at all this long after the camera was bound: it does not run. */
+        private const val NEVER_MS = 4000L
+        /** A camera just bound is given this long before frames from another lens count. */
+        private const val ASTRAY_MS = 1200L
         private const val SETTLE_MAX = 3000L
 
         /** The longest a shot of the locked mode waits for its search to end. */

@@ -25,7 +25,35 @@ object Export {
      * the picture is, in points an inch ([density]) — [FINE] for a page made from a shot, its own for a page that came out of
      * a PDF. The fineness says how large the page is on paper.
      */
-    class Page(val file: File, val text: Boolean, val density: Double = FINE)
+    class Page(val file: File, val text: Boolean, val density: Double = FINE, val said: List<Said> = emptyList())
+
+    /**
+     * A line of a page's text as it was read: its four corners (upper left, upper right, lower right, lower left, x and y
+     * each) as shares of the page's picture, whether it runs downwards, and what it says.
+     */
+    class Said(val quad: FloatArray, val upright: Boolean, val text: String)
+
+    /** The lines [said] of a page of [wide] by [high] points, as the text layer takes them. */
+    fun words(said: List<Said>, wide: Double, high: Double): List<Words> = said.map { s ->
+        val x = DoubleArray(4) { s.quad[2 * it] * wide }; val y = DoubleArray(4) { s.quad[2 * it + 1] * high }
+        if (s.upright) Words(x[0], y[0], x[3], y[3], Math.hypot(x[1] - x[0], y[1] - y[0]), s.text)          // down its left edge
+        else Words(x[3], y[3], x[2], y[2], Math.hypot(x[0] - x[3], y[0] - y[3]), s.text)                      // along its lower edge
+    }
+
+    /**
+     * The other way: the lines [words] of a text layer, of a page of [wide] by [high] points, as a page's lines. A line
+     * that runs more down than along is taken for one that runs downwards. [words] of what this gives are the same lines.
+     */
+    fun said(words: List<Words>, wide: Double, high: Double): List<Said> = words.mapNotNull { w ->
+        val len = Math.hypot(w.bx - w.ax, w.by - w.ay); if (len <= 0 || wide <= 0 || high <= 0) return@mapNotNull null
+        val px = (w.bx - w.ax) / len; val py = (w.by - w.ay) / len          // along the line, in the page
+        val nx = py * w.high; val ny = -px * w.high                         // from its lower edge to its upper one
+        val down = py > Math.abs(px)
+        val x: DoubleArray; val y: DoubleArray
+        if (down) { x = doubleArrayOf(w.ax, w.ax + nx, w.bx + nx, w.bx); y = doubleArrayOf(w.ay, w.ay + ny, w.by + ny, w.by) }
+        else { x = doubleArrayOf(w.ax + nx, w.bx + nx, w.bx, w.ax); y = doubleArrayOf(w.ay + ny, w.by + ny, w.by, w.ay) }
+        Said(FloatArray(8) { if (it % 2 == 0) (x[it / 2] / wide).toFloat() else (y[it / 2] / high).toFloat() }, down, w.text)
+    }
 
     /**
      * A quality: the most points an inch a page of print keeps ([text]) and a colour or grey page keeps ([picture]) — 0 for all
@@ -61,6 +89,16 @@ object Export {
     private const val INK_FROM = 150.0
 
     /** A page ready for the file. */
+    /** How wide a page is on paper, in points: by the width its picture had before any reducing, and how fine it is. */
+    private fun wide(made: Int, page: Page) = made * 72 / fine(page)
+    /**
+     * How high it is: by the shape of the picture of [w] by [h] points that goes into the file, from the width as the file
+     * says it — in hundredths of a point. That is how a file taken in counts it back (the fineness of a page out of a PDF is
+     * its picture's width over its page's), so the page keeps its size to the letter from the first round on. Counted from
+     * the picture before reducing, the cover of 白い熊's "English" came back 0.08 points lower (2026-12-20).
+     */
+    private fun high(w: Int, h: Int, made: Int, page: Page) = h * (Math.round(wide(made, page) * 100) / 100.0) / w
+
     class Coded(val width: Int, val height: Int, val data: ByteArray, val text: Boolean, val grey: Boolean, val wide: Double, val high: Double)
 
     /** Width, height and number of colours of a JPEG, from its head; null where [data] is none that a PDF takes. */
@@ -117,12 +155,12 @@ object Export {
             val (m, made) = print(page, level)
             try {
                 val w = m.cols(); val h = m.rows(); val points = ByteArray(w * h); m.get(0, 0, points)
-                return Coded(w, h, G4.encode(points, w, h), true, true, made[0] * 72 / fine(page), made[1] * 72 / fine(page))
+                return Coded(w, h, G4.encode(points, w, h), true, true, wide(made[0], page), high(w, h, made[0], page))
             } finally { m.release() }
         }
         val (data, made) = picture(page, level)
         val shape = checkNotNull(jpegShape(data)) { "the page's JPEG has no head: ${page.file.name}" }
-        return Coded(shape[0], shape[1], data, false, shape[2] == 1, made[0] * 72 / fine(page), made[1] * 72 / fine(page))
+        return Coded(shape[0], shape[1], data, false, shape[2] == 1, wide(made[0], page), high(shape[0], shape[1], made[0], page))
     }
 
     private fun fine(page: Page) = if (page.density > 0) page.density else FINE
@@ -136,7 +174,8 @@ object Export {
         for ((i, page) in pages.withIndex()) {
             if (!each(i)) return -1
             val c = code(page, level)
-            if (c.text) pdf.bilevel(c.width, c.height, c.data, c.wide, c.high) else pdf.jpeg(c.width, c.height, c.grey, c.data, c.wide, c.high)
+            val words = words(page.said, c.wide, c.high)
+            if (c.text) pdf.bilevel(c.width, c.height, c.data, c.wide, c.high, words) else pdf.jpeg(c.width, c.height, c.grey, c.data, c.wide, c.high, words)
         }
         return pdf.close()
     }

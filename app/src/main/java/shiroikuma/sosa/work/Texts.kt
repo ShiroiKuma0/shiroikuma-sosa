@@ -1,0 +1,229 @@
+package shiroikuma.sosa.work
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.opencv.core.Core
+import org.opencv.core.Mat
+import org.opencv.imgcodecs.Imgcodecs
+import shiroikuma.sosa.ocr.PageText
+import shiroikuma.sosa.ocr.Reader
+import shiroikuma.sosa.ocr.Script
+import shiroikuma.sosa.process.Breath
+import shiroikuma.sosa.process.Fix
+import shiroikuma.sosa.project.Project
+import java.io.File
+
+/**
+ * The text of a book's pages as it was read (stage 6). A page is read on its whole picture — the one its cut is set
+ * on —, turned as the page was turned by hand, so that a new cut only chooses among the lines that are there. What is
+ * read lies beside that picture as `work/<shot>_<side>.text.json`, with the mark of what it was read from: the
+ * picture, the turn and the language set. A page whose mark no longer fits is read again.
+ *
+ * A page's text can also be given: it came with the PDF the page was taken from ([give]). It lies in the book's `texts/`
+ * as `<shot>_<side>.json`, in the terms of the whole picture as it stands, and is never read over: while it is there the
+ * page counts as read, whatever the language set, and it is what the export writes — for a page left as it came, to the
+ * letter what the file said.
+ */
+object Texts {
+    /** The languages a book or a page can be said to be in. */
+    val LANGUAGES = listOf("ja", "en", "cs", "ru", "de")
+    /** A book or a page that is not read. */
+    const val NONE = "none"
+
+    /** The language in force for a page: its own where one is set, else the book's; empty lets the page say it itself. */
+    fun tag(book: Project, fix: Fix?): String = fix?.language?.takeIf { it.isNotEmpty() } ?: book.language
+
+    private fun script(tag: String): Script? = when (tag) { "ja" -> Script.JAPANESE; "ru" -> Script.CYRILLIC; "en", "cs", "de" -> Script.LATIN; else -> null }
+
+    fun file(whole: File): File = File(whole.parentFile, whole.name.substringBefore('.') + ".text.json")
+    /** Where the text given for the page of [whole] lies, if any is. */
+    fun given(whole: File): File = File(File(whole.parentFile?.parentFile, "texts"), whole.name.substringBefore('.') + ".json")
+    /** The text in force for the page: the given one, else what was read. */
+    private fun source(whole: File): File = given(whole).takeIf { it.isFile } ?: file(whole)
+
+    /**
+     * Keeps [said] — lines in shares of a picture of [width] by [height] points — as the text given for the page
+     * [name] (`<shot>_<side>`) of the book whose given texts lie in [texts].
+     */
+    fun give(texts: File, name: String, said: List<shiroikuma.sosa.export.Export.Said>, width: Int, height: Int) {
+        val o = JSONObject().put("given", true).put("turn", 0).put("width", width).put("height", height).put("language", told(said.map { it.text })).put("error", "").put("ms", 0)
+        o.put("lines", JSONArray(said.map { l -> JSONObject().put("t", l.text).put("u", l.upright).put("q", JSONArray(l.quad.mapIndexed { i, v -> v.toDouble() * (if (i % 2 == 0) width else height) })) }))
+        texts.mkdirs(); val f = File(texts, "$name.json"); val tmp = File(texts, "$name.json.new"); tmp.writeText(o.toString()); tmp.renameTo(f)
+    }
+
+    /** What lines of text are written in, by their letters alone — for a text that came without saying. */
+    fun told(lines: List<String>): String {
+        var kana = 0; var han = 0; var russian = 0; var other = 0; var czech = 0; var german = 0
+        for (c in lines.joinToString("").lowercase()) when {
+            c in '\u3040'..'\u30ff' -> kana++
+            c in '\u4e00'..'\u9fff' -> han++
+            c in '\u0400'..'\u04ff' -> russian++
+            c.isLetter() -> { other++; if (c in "ěščřžůťďň") czech++ else if (c in "äöüß") german++ }
+        }
+        val all = kana + han + russian + other
+        return when { all == 0 -> ""; kana + han > russian + other -> "ja"; russian > other -> "ru"; czech >= 3 && czech > german && czech * 100 > all -> "cs"; german >= 3 && german * 150 > all -> "de"; else -> "en" }
+    }
+    /** Raised with a change of how a page is read, so that what was read before is read anew. */
+    const val READ_BY = 6
+    internal fun mark(whole: File, turn: Int, tag: String) = "${whole.name}:${whole.length()}:${whole.lastModified()}:$turn:$tag:$READ_BY"
+
+    /** Whether the page with the whole picture [whole] is read as it stands — or is not to be read at all. */
+    fun current(whole: File, turn: Int, tag: String): Boolean {
+        if (tag == NONE || given(whole).isFile) return true
+        val f = file(whole)
+        return f.isFile && runCatching { JSONObject(f.readText()).optString("of") == mark(whole, turn, tag) }.getOrDefault(false)
+    }
+
+    /** Thrown by the breath of a reading that has to make room: the page is left unread, and read later. */
+    class Yield : RuntimeException()
+
+    /** What is kept of a page's reading: its language (a code, empty for a page without text), its lines, the time it took. */
+    class Kept(val language: String, val lines: Int, val ms: Long, val error: String, /** How many of its lines were corrected or removed by hand. */ val hand: Int = 0)
+
+    fun kept(whole: File): Kept? = runCatching {
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines")
+        var there = 0; var hand = 0
+        for (i in 0 until (all?.length() ?: 0)) { val l = all!!.optJSONObject(i) ?: continue; if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o")) hand++ }
+        Kept(o.optString("language"), there, o.optLong("ms"), o.optString("error"), hand)
+    }.getOrNull()
+
+    /**
+     * A line as the correcting by hand sees it: what it says now ([text]) and what was read ([read]), its four corners in
+     * the picture it was read on — the whole picture turned by [Lines.turn] quarters —, whether it runs downwards, how sure
+     * the reader was of it (1 where that is not known), and whether it is taken out of the text ([gone]).
+     */
+    class Line(val text: String, val read: String, val quad: DoubleArray, val upright: Boolean, val sure: Double, val gone: Boolean)
+    class Lines(val turn: Int, val width: Int, val height: Int, val lines: List<Line>)
+
+    /** The lines of the text in force for the page of [whole]; null where there is none. */
+    fun lines(whole: File): Lines? = runCatching {
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return null
+        Lines(o.optInt("turn") % 4, o.optInt("width"), o.optInt("height"), (0 until all.length()).map { i ->
+            val l = all.getJSONObject(i); val q = l.optJSONArray("q")
+            Line(l.optString("t"), if (l.has("o")) l.optString("o") else l.optString("t"), DoubleArray(8) { q?.optDouble(it) ?: 0.0 }, l.optBoolean("u"), l.optDouble("s", 1.0), l.optBoolean("x"))
+        })
+    }.getOrNull()
+
+    /**
+     * Keeps the page's text as corrected by hand: [texts] is what each of its lines says now, [gone] the lines taken out.
+     * It becomes the page's given text — never read over, and what the export writes. A line remembers what was read of
+     * it, so that it can be put back; a page with nothing corrected any more goes back to being a page that is read
+     * (unless its text came with a PDF, which stays given). False where there is no text to correct.
+     */
+    fun correct(whole: File, texts: List<String>, gone: Set<Int>): Boolean = runCatching {
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return false
+        if (all.length() != texts.size) return false
+        var hand = false
+        for (i in 0 until all.length()) {
+            val l = all.getJSONObject(i); val read = if (l.has("o")) l.optString("o") else l.optString("t"); val now = texts[i].replace('\n', ' ')
+            l.put("t", now); if (now != read) l.put("o", read) else l.remove("o")
+            if (i in gone) l.put("x", true) else l.remove("x")
+            if (l.has("o") || l.has("x")) hand = true
+        }
+        val to = given(whole); val came = o.optBoolean("given") && !o.optBoolean("hand")
+        if (!hand && !came) { to.delete(); return true }
+        o.put("given", true); if (!came) o.put("hand", true)
+        to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(o.toString()); tmp.renameTo(to)
+    }.getOrDefault(false)
+
+    /** Throws away the text given for the page — corrected by hand, or come with a PDF: the page is one that is read again. */
+    fun forget(whole: File) { given(whole).delete() }
+
+    /** Reads the page of [whole] and keeps what it says. A page that cannot be read is kept as such, so that it is not tried for ever. */
+    fun read(reader: Reader, whole: File, turn: Int, tag: String, breath: () -> Unit = { Breath.take() }): Kept {
+        val began = System.currentTimeMillis()
+        val o = JSONObject().put("of", mark(whole, turn, tag)).put("turn", turn).put("tag", tag)
+        var error = ""; var page: PageText? = null
+        try {
+            val m = Imgcodecs.imread(whole.absolutePath, Imgcodecs.IMREAD_COLOR)
+            check(!m.empty()) { "the page's picture cannot be read" }
+            val up = if (turn % 4 == 0) m else Mat().also { Core.rotate(m, it, when (turn % 4) { 1 -> Core.ROTATE_90_CLOCKWISE; 2 -> Core.ROTATE_180; else -> Core.ROTATE_90_COUNTERCLOCKWISE }); m.release() }
+            try { o.put("width", up.cols()).put("height", up.rows()); page = reader.read(up, script(tag), breath) } finally { up.release() }
+        } catch (e: Yield) { throw e } catch (e: Throwable) { error = e.toString().take(200) }
+        val lines = page?.lines.orEmpty()
+        val language = when { tag in LANGUAGES -> tag; page == null || lines.isEmpty() -> ""; else -> language(page) }
+        o.put("language", language).put("error", error).put("ms", System.currentTimeMillis() - began)
+        o.put("lines", JSONArray(lines.map { l -> JSONObject().put("t", l.text).put("s", Math.round(l.sure * 1000) / 1000.0).put("u", l.upright).put("k", l.script.name.take(1)).put("q", JSONArray(l.quad.map { Math.round(it * 10) / 10.0 })) }))
+        val f = file(whole); val tmp = File(f.parentFile, f.name + ".new"); tmp.writeText(o.toString()); tmp.renameTo(f)
+        return Kept(language, lines.size, System.currentTimeMillis() - began, error)
+    }
+
+    /**
+     * The lines read of the page [p] whose whole picture is [whole], as they lie in the finished page: what was read on the
+     * whole picture goes the way the picture went — the fine turn by hand, the cut, the quarter turns. A line whose middle
+     * the cut leaves out, or that lies in a region made paper, or among the page numbers the cut blanks, is not there.
+     * Empty where the page is not read as it stands.
+     */
+    fun said(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, tag: String): List<shiroikuma.sosa.export.Export.Said> =
+        placed(whole, p, fix, tag).filter { !it.gone && it.said.text.isNotBlank() }.map { it.said }
+
+    /** Under this the reader was not sure of a line: it is marked, as a place to look first — the reader is sure of most of its mistakes too. */
+    const val DOUBT = 0.97
+
+    /**
+     * A line as it lies in the finished page ([said]), with its place among the page's lines ([index], as [lines] and
+     * [correct] count), what was read of it, how sure the reader was, and whether it is taken out of the text.
+     */
+    class Placed(val index: Int, val said: shiroikuma.sosa.export.Export.Said, val read: String, val sure: Double, val gone: Boolean)
+
+    /** One line of the page's text set by hand: what it says now, and whether it is taken out. See [correct]. */
+    fun set(whole: File, index: Int, text: String, gone: Boolean): Boolean {
+        val all = lines(whole)?.lines ?: return false
+        if (index !in all.indices) return false
+        return correct(whole, all.mapIndexed { i, l -> if (i == index) text else l.text }, all.indices.filter { if (it == index) gone else all[it].gone }.toSet())
+    }
+
+    /** The lines of [said], and those taken out by hand as well, each with what is known of it. */
+    fun placed(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, tag: String): List<Placed> = runCatching {
+        if (tag == NONE || !current(whole, fix?.turn ?: 0, tag)) return emptyList()
+        // [t]: the quarter turn the lines were read in; [f]: the one the finished page has — the same for a page that was read
+        val o = JSONObject(source(whole).readText()); val t = o.optInt("turn") % 4; val f = (fix?.turn ?: 0) % 4; val given = o.optBoolean("given")
+        val tw = o.optInt("width"); val th = o.optInt("height"); val lines = o.optJSONArray("lines")
+        if (tw <= 0 || th <= 0 || lines == null) return emptyList()
+        val w = if (t % 2 == 0) tw else th; val h = if (t % 2 == 0) th else tw
+        var cut = p.cut ?: intArrayOf(0, 0, w, h)
+        // a colour page's cut keeps within the picture
+        if (p.colour) { val x0 = cut[0].coerceIn(0, w - 1); val y0 = cut[1].coerceIn(0, h - 1); cut = intArrayOf(x0, y0, x0 + (cut[2] - x0).coerceIn(1, w - x0), y0 + (cut[3] - y0).coerceIn(1, h - y0)) }
+        val cw = (cut[2] - cut[0]).coerceAtLeast(1).toDouble(); val ch = (cut[3] - cut[1]).coerceAtLeast(1).toDouble()
+        val angle = Math.toRadians(-(fix?.tilt ?: 0) / 10.0); val ca = Math.cos(angle); val sa = Math.sin(angle); val cx = w / 2.0; val cy = h / 2.0
+        val kept = p.kept.takeIf { p.leftOut }
+        val out = ArrayList<Placed>()
+        for (i in 0 until lines.length()) {
+            val l = lines.optJSONObject(i) ?: continue; val q = l.optJSONArray("q")?.takeIf { it.length() == 8 } ?: continue
+            val quad = FloatArray(8); var mx = 0.0; var my = 0.0; var ux = 0.0; var uy = 0.0
+            for (k in 0 until 4) {
+                val x = q.optDouble(2 * k); val y = q.optDouble(2 * k + 1)
+                // back from the quarter turn it was read in, into the whole picture
+                val x0 = when (t) { 1 -> y; 2 -> w - 1 - x; 3 -> w - 1 - y; else -> x }; val y0 = when (t) { 1 -> h - 1 - x; 2 -> h - 1 - y; 3 -> x; else -> y }
+                ux += x0 / 4; uy += y0 / 4
+                // the fine turn about the picture's middle, as OpenCV's rotation matrix makes it
+                val xt = ca * x0 + sa * y0 + (1 - ca) * cx - sa * cy; val yt = -sa * x0 + ca * y0 + sa * cx + (1 - ca) * cy
+                mx += xt / 4; my += yt / 4
+                val xc = xt - cut[0]; val yc = yt - cut[1]
+                // the quarter turn of the finished page
+                val (fx, fy) = when (f) { 1 -> (ch - 1 - yc) / ch to xc / cw; 2 -> (cw - 1 - xc) / cw to (ch - 1 - yc) / ch; 3 -> yc / ch to (cw - 1 - xc) / cw; else -> xc / cw to yc / ch }
+                // a given line stays where it was said to be, also where that is beyond the page's edge
+                quad[2 * k] = (if (given) fx else fx.coerceIn(0.0, 1.0)).toFloat(); quad[2 * k + 1] = (if (given) fy else fy.coerceIn(0.0, 1.0)).toFloat()
+            }
+            if (mx < cut[0] || mx > cut[2] || my < cut[1] || my > cut[3]) continue
+            if (kept != null && (my < kept[1] || my > kept[3])) continue
+            if (fix?.erase?.any { ux >= it[0] && ux <= it[2] && uy >= it[1] && uy <= it[3] } == true) continue
+            out += Placed(i, shiroikuma.sosa.export.Export.Said(quad, l.optBoolean("u"), l.optString("t")), if (l.has("o")) l.optString("o") else l.optString("t"), l.optDouble("s", 1.0), l.optBoolean("x"))
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    /** What a page that was read without a language set is written in, by its script and the marked letters of its text. */
+    fun language(page: PageText): String {
+        if (page.japanese) return "ja"
+        var russian = 0; var other = 0; var czech = 0; var german = 0
+        for (l in page.lines) {
+            val n = l.text.count { it.isLetter() }
+            if (l.script == Script.CYRILLIC) russian += n else other += n
+            for (c in l.text.lowercase()) { if (c in "ěščřžůťďň") czech++ else if (c in "äöüß") german++ }
+        }
+        // A name with an umlaut does not make an English page German: the marked letters must be a fair share of all.
+        val all = (russian + other).coerceAtLeast(1)
+        return when { russian > other -> "ru"; czech >= 3 && czech > german && czech * 100 > all -> "cs"; german >= 3 && german * 150 > all -> "de"; else -> "en" }
+    }
+}

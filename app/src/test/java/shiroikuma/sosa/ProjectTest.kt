@@ -84,8 +84,10 @@ class ProjectTest {
     fun whereThePrintsEdgesAreMeasuredTheyDecideWhatIsBlurred() {
         val book = Project("p", "p", 0, shots = listOf(shot("1.jpg", 100.0), shot("2.jpg", 120.0), shot("3.jpg", 40.0)))
         // Little print gives a low sharpness, but steep edges: not blurred. Much print with flat edges: blurred.
-        assertFalse(book.blurred(book.shots[2].copy(edge = 0.31), 50))
+        assertFalse(book.blurred(book.shots[2].copy(edge = 0.35), 50))
         assertTrue(book.blurred(book.shots[1].copy(edge = 0.22), 50))
+        // between the two: the soft shots of 2026-12-20 lay at 0.30 and under, the sharp ones at 0.34 and above
+        assertTrue(book.blurred(book.shots[1].copy(edge = 0.30), 50))
         // Too little print to judge is never called blurred.
         assertFalse(book.blurred(book.shots[2].copy(edge = shiroikuma.sosa.process.Sharpness.NO_PRINT), 50))
         val again = ProjectJson.decode("p", ProjectJson.encode(book.copy(pageNumbers = false, shots = listOf(book.shots[0].copy(edge = 0.27)))))!!
@@ -226,5 +228,28 @@ class CaptureLayoutTest {
         assertTrue(area(openUnder) > area(shiroikuma.sosa.capture.pictureBeside(744f, 1061f)))
         // No room at all gives no picture, never a negative one.
         assertEquals(0f, shiroikuma.sosa.capture.pictureUnder(100f, 100f), 0f)
+    }
+
+    @Test
+    fun aShotWhoseMiddleStandsAtTheLimitIsBurntOut() {
+        val w = 40; val h = 40
+        val paper = IntArray(w * h) { 0xFFD8D0C0.toInt() }
+        assertEquals(0.0, Sharpness.burnt(paper, w, h), 0.0)
+        // red and green at the limit, blue not: the yellow paper of a burnt-out page
+        val glare = IntArray(w * h) { i -> if ((i / w) in 10 until 30 && (i % w) in 10 until 30 && i % 5 != 0) 0xFFFFFCD0.toInt() else 0xFF303030.toInt() }
+        assertEquals(0.8, Sharpness.burnt(glare, w, h), 0.01)
+        assert(Sharpness.burnt(glare, w, h) >= Sharpness.BURNT)
+    }
+
+    @Test
+    fun theLanguageOfABookAndOfAPageIsKept() {
+        val fix = shiroikuma.sosa.process.Fix("0001.jpg", 5, "L", language = "ru")
+        assertTrue(!fix.empty && !fix.shaped)
+        val book = Project("p", "p", 0, language = "ja", fixes = listOf(fix))
+        val back = ProjectJson.decode("p", ProjectJson.encode(book))!!
+        assertEquals("ja", back.language); assertEquals("ru", back.fixes.single().language)
+        // a book from before has none, and what is no code is not taken
+        assertEquals("", ProjectJson.decode("p", """{"version":2,"name":"p","created":0}""")!!.language)
+        assertEquals("", ProjectJson.decode("p", """{"version":2,"name":"p","created":0,"language":"../x"}""")!!.language)
     }
 }

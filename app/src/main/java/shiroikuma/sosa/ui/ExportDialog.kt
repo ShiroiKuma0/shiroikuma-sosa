@@ -89,6 +89,7 @@ fun ExportDialog() {
                 end.stopped -> Text(stringResource(R.string.export_stopped))
                 else -> {
                     Text(end.file)
+                    if (end.text.isNotEmpty()) Text(end.text)
                     Spacer(Modifier.height(4.dp))
                     Text(stringResource(R.string.export_result, end.pages, Formatter.formatShortFileSize(context, end.bytes)), fontWeight = FontWeight.Bold)
                 }
@@ -163,6 +164,17 @@ fun ExportDialog() {
                 )
             }
         }
+        Spacer(Modifier.height(10.dp))
+        // the text that was read of the pages: over them in the PDF, and beside it as a file
+        var layer by remember { mutableStateOf(Exporter.layer(context)) }; var beside by remember { mutableStateOf(Exporter.textFile(context)) }
+        val unread = remember(book.pages, book.shots, book.fixes, book.language, Processor.read) { Exporter.unread(book) }
+        @Composable fun line(label: Int, on: Boolean, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable { set(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(label), modifier = Modifier.weight(1f))
+            shiroikuma.sosa.sk.SkSwitch(on, { set(it) }, small = true)
+        }
+        line(R.string.export_text_layer, layer) { layer = it; Exporter.layer(context, it) }
+        line(R.string.export_text_file, beside) { beside = it; Exporter.textFile(context, it) }
+        if ((layer || beside) && unread > 0) Text(stringResource(R.string.export_text_unread, unread), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
         Spacer(Modifier.height(10.dp))
         // a part of the densest page, as the file will hold it — and of the heaviest colour page, where the book has both
         if (looks.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

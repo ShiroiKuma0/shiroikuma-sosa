@@ -149,6 +149,9 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
     // The shot just taken came out blurred: the next press takes it again, in its place, unless "Keep it" is tapped.
     val armed = ShotWriter.blurred?.takeIf { it.first == bookId && retake == null }?.second?.takeIf { f -> book.shots.any { it.file == f } }
     DisposableEffect(bookId) { ShotWriter.keep(); onDispose { ShotWriter.keep() } }
+    // A burnt-out shot: the exposure it was taken with is wrong for this page, and is measured anew.
+    val burntAtOpen = remember { ShotWriter.burnt }
+    LaunchedEffect(ShotWriter.burnt) { if (ShotWriter.burnt != burntAtOpen) session.measureExposure() }
     val free = session.ready && ShotWriter.pending < ShotWriter.MOST_PENDING && !retaken
     val shoot = shoot@{
         val now = ProjectStore.get(bookId) ?: return@shoot
@@ -317,7 +320,7 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
                         fontSize = (SkUi.size(SkSize.HEADING_SIZE) * (if (low) 1.1f else 1.4f)).sp, fontWeight = FontWeight.Bold,
                     )
                     if (armed != null) Text(
-                        stringResource(R.string.capture_blurred), color = SkUi.color(SkRole.SHOT_BLURRED), fontSize = note, fontWeight = FontWeight.Bold,
+                        stringResource(if (ShotWriter.tooBright) R.string.capture_burnt else R.string.capture_blurred), color = SkUi.color(SkRole.SHOT_BLURRED), fontSize = note, fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 10.dp),
                     )
                     else Text(

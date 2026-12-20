@@ -50,8 +50,16 @@ object ShotWriter {
     var blurred by mutableStateOf<Pair<String, String>?>(null)
         private set
 
+    /** Whether the shot that waits in [blurred] is burnt out — too bright — rather than blurred. */
+    var tooBright by mutableStateOf(false)
+        private set
+
+    /** Bumped with every burnt-out shot: the capture screen then has the exposure measured anew. */
+    var burnt by mutableIntStateOf(0)
+        private set
+
     /** The blurred shot is kept as it is, or the camera was left: nothing waits to be taken again. Main thread. */
-    fun keep() { blurred = null }
+    fun keep() { blurred = null; tooBright = false }
 
     /** Two short pulses in the hand: the shot just taken is blurred. */
     private fun warn(context: Context) {
@@ -103,6 +111,7 @@ object ShotWriter {
             val wrote = SystemClock.elapsedRealtime()
             var sharpness = -1.0
             var edge = -1.0
+            var bright = 0.0
             if (ok) {
                 runCatching { edge = edgeOf(captured.bytes) }
                 runCatching {
@@ -110,6 +119,7 @@ object ShotWriter {
                     if (reduced != null) {
                         val pixels = IntArray(reduced.width * reduced.height)
                         reduced.getPixels(pixels, 0, reduced.width, 0, 0, reduced.width, reduced.height)
+                        bright = Sharpness.burnt(pixels, reduced.width, reduced.height)
                         sharpness = Sharpness.laplacianVariance(Sharpness.luma(pixels), reduced.width, reduced.height)
                         ProjectStore.thumbs(projectId)?.let { writeThumb(reduced, uprightTurn(captured.rotation, arrow), File(it, file)) }
                         reduced.recycle()
@@ -127,6 +137,8 @@ object ShotWriter {
                 // behind the shot it is to follow, where shots are being put in; a shot taken again keeps its place
                 val after = ProjectStore.insertAfter[projectId]
                 val new = ProjectStore.get(projectId)?.shots?.none { it.file == file } == true
+                // a shot taken again: the text that came with the page it replaces is not its own
+                ProjectStore.texts(projectId)?.listFiles()?.filter { it.name.startsWith(shot.file.substringBeforeLast('.') + "_") }?.forEach { it.delete() }
                 ProjectStore.update(projectId) { p -> p.with(shot, after) }
                 if (after != null && new) ProjectStore.insertAfter[projectId] = file
                 // its pages are made at once, behind the camera
@@ -142,14 +154,18 @@ object ShotWriter {
             )
             // The verdict comes while the page is still open: a blurred shot is felt in the hand at once.
             val soft = ok && edge >= 0 && edge * 100 < shiroikuma.sosa.sk.SkUi.size(shiroikuma.sosa.sk.SkSize.BLUR_EDGE)
-            if (soft) warn(app)
+            // So does a burnt-out one: its exposure was measured on something darker than the page.
+            val glare = ok && bright >= Sharpness.BURNT
+            if (glare) Diag.note(app, "shot $file burnt out: ${String.format(Locale.ROOT, "%.2f", bright)} of its middle at the limit; the exposure is measured again")
+            if (soft || glare) warn(app)
             main.post {
+                if (glare) burnt++
                 reserved[projectId]?.remove(file)
                 pending = (pending - 1).coerceAtLeast(0)
                 written++
                 // It waits to be taken again only while it is the newest: after a later press the book is at another page.
-                if (soft && pending == 0) blurred = projectId to file
-                else if (blurred == projectId to file) blurred = null
+                if ((soft || glare) && pending == 0) { blurred = projectId to file; tooBright = glare }
+                else if (blurred == projectId to file) { blurred = null; tooBright = false }
             }
         }
     }

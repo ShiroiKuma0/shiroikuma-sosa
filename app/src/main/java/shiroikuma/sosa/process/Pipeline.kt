@@ -42,7 +42,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         try {
             Breath.take()
             val info = Spread.analyse(flat, quad, single, by?.fold)
-            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour) })
+            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within) })
             write(mask(rec.name), mask)
             // the finger mask goes with it: the second pass reads it instead of measuring the spread's colour a second time
             info.fingers?.let { try { write(fingers(rec.name), it) } finally { it.release() } }
@@ -267,7 +267,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
     companion object {
         /** The way the book is found in a shot. 2: the network sees the picture with room around it, and a mask that lost parts is closed.
          *  3: an outline far from a rectangle is looked for again with the paper the network left out. */
-        const val FOUND_BY = 3
+        const val FOUND_BY = 4
 
         /** The picture of a shot as it was stored, turned by [turn] degrees clockwise so that the top of the page is up. Null when it cannot be read. */
         fun upright(file: File, turn: Int): Mat? {
@@ -287,7 +287,8 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
          */
         fun decide(records: List<ShotRecord>, fixes: Map<String, Fix> = emptyMap()): Pair<List<List<Boolean>>, Boolean> {
             // a page that came as it is says itself what it is, and has no say in what the book is
-            val kinds = Spread.kinds(records.filter { !it.given }.flatMap { r -> r.pages.map { it.share } })
+            val own = records.filter { !it.given }.flatMap { it.pages }
+            val kinds = Spread.kinds(own.map { it.share }, own.map { it.within })
             var at = 0
             val per = records.map { r -> r.pages.map { p ->
                 val auto = if (r.given) p.share >= 0 else kinds[at++]

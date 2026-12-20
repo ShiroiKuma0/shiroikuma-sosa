@@ -63,7 +63,8 @@ next one starts; `CHANGELOG-shiroikuma.md` says which stages are in.
 | `capture` | the camera (`CameraSession`: focus modes, exposure lock, lamp, the shot), the queue behind the shutter (`ShotWriter`), what the capture screen was left with (`CaptureStore`), the capture screen |
 | `project` | a scan project (one book) and its shots, `project.json`, the store — the model is pure Kotlin, unit-tested |
 | `process` | the sharpness of a shot (`Sharpness.edge`), and the page pipeline: `Spread` (book outline, flat spread, fold, colour), `Flatten` (a page by its four edges), `Level` (text lines), `Cut` (print, page numbers, running heads, thumbs, the cut), `Pipeline` (the three passes), `Records` (what is kept per page). Kotlin on OpenCV only — **nothing of Android in this package**: the PC harness in `.scratch/stage3` compiles it as it is |
-| `work` | `Importer`: a PDF taken in as a new book, behind the screen (`ui/ImportDialog`); `Exporter`: the export behind the screen — the pages that go in, the directory picked, the writing, its end (`ui/ExportDialog`); `Processor`: the run of the pipeline over a book, behind the screen, its progress and its end, and the list of a book's pages; `PagesService`: the foreground service whose notification keeps the run alive outside the app and leads back to the dialog (`ui/ProcessDialog`) |
+| `work` | `Texts`: the text read of a page, kept beside its whole picture, and the language in force for it; `Importer`: a PDF taken in as a new book, behind the screen (`ui/ImportDialog`); `Exporter`: the export behind the screen — the pages that go in, the directory picked, the writing, its end (`ui/ExportDialog`); `Processor`: the run of the pipeline over a book, behind the screen, its progress and its end, and the list of a book's pages; `PagesService`: the foreground service whose notification keeps the run alive outside the app and leads back to the dialog (`ui/ProcessDialog`) |
+| `ocr` | the reading of a page's text (stage 6): `Reader` finds the lines and reads them, tells the script itself, puts them in reading order. Kotlin on OpenCV and ONNX Runtime only — **nothing of Android here either**; the harness runs it with `OCR=1` |
 | `org.fairscan.imageprocessing` (beside `shiroikuma`) | FairScan's sources, unchanged — never edit them; credit in `licenses/NOTICE.txt` |
 | `ui` | the list of books, one book's grid of shots or of pages — the grid of pages is the review —, one shot, one page with what is set for it by hand (`PagePane`; `CutEditor`, the frame of the cut with its magnifier) |
 | `diag` | the diagnostics: the timing trace of the capture |
@@ -116,6 +117,11 @@ In the user-visible text a scan project is a “book” (本).
 - **A blurred shot is told at once**: `ShotWriter` vibrates twice and arms a retake
   (`ShotWriter.blurred`); the next press on the capture screen replaces that shot, “Keep it”
   disarms. Only the newest shot is ever armed.
+- **A burnt-out shot is told like a blurred one** (0.0.1+001): `ShotWriter` measures the middle of every shot
+  (`Sharpness.burnt`: the share of points at the limit in any colour; `Sharpness.BURNT`, 0.30), vibrates twice, arms the
+  retake (`ShotWriter.tooBright` says which of the two it is) and bumps `ShotWriter.burnt`, on which the capture screen
+  has the exposure measured anew. The exposure is held from about a second after the camera opens, on whatever lies
+  there — a dark cover burnt out every page of 白い熊's “English” (2026-12-20), which also made it a colour book.
 - **The left page comes first**; `rightFirst` is only for a book read from right to left, and is
   off unless 白い熊 switches it on.
 - **The segmentation network needs room around the book**: it is shown the picture reduced and
@@ -124,14 +130,35 @@ In the user-visible text a scan project is a “book” (本).
   in 11 of 52 shots of a book that filled the picture (白い熊's run of 2026-12-20, kept as
   `.scratch/stage2/in/test5`). A change to how the book is found raises `Pipeline.FOUND_BY`, so
   that older records are made anew.
+- **What a book is — print or colour pages — is told by the colour within its pages** (`Spread.within`,
+  `PageRecord.within`, `Spread.kinds`): colour that lies in a page's rim alone (15 in 100 of its width and height along
+  every edge) does not count, nor do single coloured points. The purple flap of a paperback's cover, lying under every
+  right page inside the book's outline, had made a book of plain print a book of colour pages (白い熊's “Japanese
+  vertical”, 2026-12-20). Over the test books the middle page of a book of print has at most 2 in 1000 of such colour,
+  that of the cookbook `test2` 10 in 1000; the limit is 5. A single page is still a colour page by its whole share
+  (above 6 in 100). A book whose records were made before this (`within` below 0) is told by the old measure, so that
+  it stays what it was.
 - **An outline far from a rectangle is not believed at once** (`Spread.skew` above 12°; good ones
   stay within 10°): the mask has then lost a corner of the book, which no closing brings back
   (shot 4 of `test5`, beside a finger). `Spread.grown` adds the paper the network left out — what
   has the paper's colour and hangs together with the mask — and its outline is taken where it is
   nearer to a rectangle. Every other shot keeps the outline it had.
-- **A black camera picture is watched for** (`CameraSession.watch`): the trace gets a line when
-  the preview's light, lens or pace changes much, and the camera is bound again when no frame
-  comes for two seconds. The cause of the black-out 白い熊 saw on 2026-12-20 is not known yet.
+- **A believed outline whose mask lost a corner gets the paper added too** (`Spread.away`, `AWAY` 0.08: how far the
+  mask stays from the corner of its outline it reaches least, as a share of the diagonal; ordinary shots of the test
+  books stay under 0.07). A page standing up steeply lost its upper corner in the mask while the outline came right
+  from the long edges; the page's top edge followed the cut and the first lines were gone (shot 10 of
+  `.scratch/stage2/in/en2`, 2026-12-20). `Spread.grown` is taken where it halves that distance; the outline stays.
+- **The main lens is opened by itself** (`CameraSession.mainRear`, `alone`; 0.0.1+000). The phone's rear camera “0” is
+  three lenses under one name (its own “2” main, “3” ultra-wide, “4” tele), and goes over to the ultra-wide — its macro
+  lens — by itself when something is nearer than the main lens can focus (about 9 cm; a hand turning the page is enough).
+  From there the app got a black picture at 30 frames a second, and the phone never went back: that was the black-out of
+  2026-12-20, read from the camera service while it lasted (lens “3”, 1.95 mm instead of 5.75, the shot black). So the
+  camera bound is the main lens as a camera of its own, where the phone offers one; where it does not start or gives no
+  frame, the camera of all lenses is taken after all, and then a frame that comes through another lens
+  (`CaptureResult.LENS_FOCAL_LENGTH`) has the camera bound again and no shot is taken meanwhile (`astray`). The trace's
+  session line names the camera and its focal length.
+- **The preview is watched** (`CameraSession.watch`): the trace gets a line when the preview's light, lens or pace changes
+  much, and the camera is bound again when no frame comes for two seconds.
 - **What is set by hand lives apart from what the pipeline found** (stage 4): `Project.fixes` holds a
   `Fix` per page — its cut, “whole page”, its kind (text or colour), “left out”, regions erased to
   paper, quarter turns (the last two are applied by pass 3 and remembered in `PageRecord.hand`) — and only the
@@ -279,10 +306,73 @@ In the user-visible text a scan project is a “book” (本).
   held item. +032 had a pill for each of a dozen actions above the grid of pages, which took the grid's whole room on
   the half-open screen (白い熊, 2026-12-20: “the top is huge and no way to see the pages below”). A new action for a
   selection goes into that menu (`pickedMenu`, `selectedMenu`).
+- **A shot in which no book was found stands in the grid of pages as one place** and can be picked and deleted there
+  like a page (白い熊, 2026-12-20: a black shot could not be deleted). Nothing else can be set for it.
 - **A page is deleted with the shot it was made from** (the grid of pages: “Delete” in a page's menu, “Delete the
   selected” in the menu while pages are picked; 白い熊, 2026-12-20). A page out of a PDF is its own shot. A
   page of a spread whose facing page stays cannot go without the shot — it is left out of the book instead (`Fix.out`),
   and the dialog says how many pages that are.
+- **The text of the pages is read behind their making** (stage 6, 0.1.0+001; 白い熊, 2026-12-20: “Why don't we chain this
+  behind the page processing?”): `Processor.run` ends with `reading` — step `READING`. A page is read on its whole
+  picture (`Processor.whole`), turned by its quarter turns, so that a new cut only chooses among lines that are there;
+  what is read lies beside it as `work/<shot>_<side>.text.json` with the mark of what it was read from (`Texts.mark`:
+  the picture, the turn, the language), and a page whose mark no longer fits is read again. Behind the camera one
+  thread, which makes room for every new shot (`Texts.Yield`, thrown from the reader's breath) and for the camera's
+  closing — the cut comes first —; after the cut five pages at a time. **The book is whole while its text is read**:
+  nothing may wait for the reading — the import ends before it, the export is open during it, and a correction by
+  hand interrupts it (`again`). A page left out is not read.
+- **The text in the export** (0.2.0+000): `Texts.said` carries a page's lines from the whole picture they were read on
+  to the finished page — back out of the quarter turn, through the fine turn (`Look.tilted`'s own matrix), the cut,
+  into the quarter turn again — as shares of the page (`Export.Said`); a change to how pass 3 makes a page from its
+  whole picture must be made there too (unit test `aLineReadOnTheWholePictureLiesRightInTheFinishedPage`). `Pdf` lays
+  them over the picture not drawn (rendering mode 3, Tesseract's empty font); `export/TextFile` makes the paragraphs
+  of `<title>.txt` — a column's edges are told from the three lines before and after a line, never from the whole
+  page, which is not laid quite flat. The two switches live in the app's preferences (`export_text_layer`, on;
+  `export_text_file`, off). The harness writes both with `OCRPDF=`.
+- **A PDF of this app's making is taken in with its text, and written again it is the same file** (白い熊, 2026-12-20):
+  `Words.read` reads a page's text layer back — only in the form `Pdf` writes, nothing is guessed about another
+  program's —, `PdfPeek.words` finds it, `Importer` hands it to `Texts.give`, which keeps it in the book's `texts/` as
+  `<shot>_<side>.json`. A given text is never read over (`Texts.current`), wins over what was read (`Texts.source`), and
+  falls only with its shot (deleted, or taken again). `Pdf` works every line out from its numbers as they stand in the
+  file (size in hundredths of a point, direction in hundredths of a degree, `Words.turn`): never write a line from
+  unrounded values again, or the second round differs from the first. A page's height on paper follows the shape of
+  the picture that goes into the file (`Export.high`). After any change to `Pdf`, `Export`, `Texts.said` or the import,
+  run a PDF with text three times round with `ROUND=` in every quality and compare the files with `cmp` — they must be
+  the same from the first round on (unit test `aTextLayerTakenInAndWrittenAgainIsTheSame`).
+- **A page's text is corrected on the page itself** (白い熊, 2026-12-20; `PagePane`, `ui/LineBox`): on the whole
+  screen only — beside the grid a tap on the page gives it the whole screen — a tap on a line
+  opens it in a box above it — beside it where it runs downwards —, and a tap elsewhere, the way back, a swipe or
+  leaving the page keeps what the box says (`keep`; what is open is held apart from the page shown). Never a screen of
+  its own for this: 0.4.0+000 had a list of strips with their text, and 白い熊 lost the place in it at once.
+  `Zoomable` tells where in the picture a tap fell (`onTapAt`) and lays the marks and the box over the picture
+  (`over`); `Texts.placed` gives the lines where they lie in the finished page, `Texts.set` keeps one line —
+  through `Texts.correct`, as the page's given text in `texts/` (`hand` beside `given`; a line remembers what was read
+  of it as `o`, a line taken out is `x`). `Texts.forget` (“Read the text again”, behind a warning) throws the given
+  text away. A page with nothing set by hand any more is a read page again; a text that came with a PDF stays given.
+  Corrections fall only with a retake. After a change the screen calls `Processor.texts()`.
+  **The page is never made smaller for the keyboard**: `Zoomable` is moved up (`lift`) as far as the open line needs;
+  +001 and +002 padded the view by the keyboard, which refitted the page. `ui/TextReview` (“Review the text”) shows
+  the page over its text laid out as the page is, one sheet under one zoom and one place for both halves, the bar
+  between them carried by hand (`review_split` in the app's preferences). A page of lines that run downwards has
+  the halves side by side, text on the left (`across`, `review_split_across`). The red mark
+  (`Texts.DOUBT`, the reader's own sureness under 0.97) is a weak guide: the reader is sure of most of its mistakes.
+- **The Latin recogniser is PP-OCRv6 small with its convolutions in 8 bit** (`assets/ocr/latin.onnx`, 13 MB; made by
+  `.scratch/ocr/light.py` and the lines after it in the plan: opset 13, `quantize_static`, QDQ, per channel, `Conv`
+  only, calibrated on 222 lines of the test pages; the original is `.scratch/ocr/models/v6_small_rec.onnx`). On the
+  phone 4.4 s a page of text instead of 6.2; on the PC 25 wrong characters instead of 19 over the checked Czech,
+  English and German pages. Tried and left: everything in 8 bit, 8-bit weights without calibration, the older mobile
+  recogniser, narrower lines. Five pages are read at a time at an ordinary priority (`Way.ordinary`): 6.5 s a page
+  where four threads inside one page take 12. The lines are found on a picture of 1120 points (`Reader.SIDE`).
+- **ONNX Runtime's XNNPACK engine is never switched on** (`addXnnpack`): 0.1.0+003 fell with a SIGSEGV inside it at the
+  first line (2026-12-20). On the phone a line takes about 0.26 s on one thread where the PC takes 0.04; several pages
+  at a time at the pipeline's priority only shared the same cores (15 s a page alone, 45 s each with five).
+- **The language is told by the page itself; a tag is a correction** (`Project.language`, `Fix.language`; `Texts.tag`):
+  empty for “Automatic” / “As the book”, a code of `Texts.LANGUAGES`, or `none` for what is not read. The models and
+  their lists are `app/src/main/assets/ocr/` (149 MB, in the repository on 白い熊's word, 2026-12-20); OpenCV's own
+  runner cannot load the recognisers, so ONNX Runtime runs them. Tags for parts of a page are not built yet.
+- **ONNX Runtime's manifest asks for `INTERNET` and `ACCESS_NETWORK_STATE` and brings a telemetry provider**: the app's
+  manifest takes all three out (`tools:node="remove"`). 0.1.0+000 was built before that, carries the permission, and
+  was never delivered. After any change of a library, read the permissions of the built package (`aapt2 dump badging`).
 - **No network.** The app holds no `INTERNET` permission; a model or library a later stage
   needs is bundled.
 - The capture screen is made for the folded panel held upright and locks the screen upright

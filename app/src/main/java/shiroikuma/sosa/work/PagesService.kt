@@ -68,6 +68,7 @@ class PagesService : Service() {
         val text = when (Processor.step) {
             Processor.FINDING -> words.getString(R.string.process_finding, Processor.done, Processor.total)
             Processor.MAKING -> words.getString(R.string.process_making, Processor.done, Processor.total)
+            Processor.READING -> words.getString(R.string.process_reading, Processor.done, Processor.total)
             else -> words.getString(R.string.process_cutting)
         }
         return Notification.Builder(this, CHANNEL)

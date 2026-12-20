@@ -20,7 +20,8 @@ object PdfPeek {
      */
     class Image(val number: Int, val width: Int, val height: Int, val jpeg: Boolean, val at: Long, val length: Long, val fax: Boolean = false)
 
-    class Found(val images: List<Image>, /** Width and height of each page that says its own size, in points of 1/72 inch. */ val boxes: List<DoubleArray>, val title: String, val author: String)
+    class Found(val images: List<Image>, /** Width and height of each page that says its own size, in points of 1/72 inch. */ val boxes: List<DoubleArray>, val title: String, val author: String,
+        /** For each page of [boxes], where what it draws lies in the file, pressed: the place and the length; null where that is not plain. */ val contents: List<LongArray?> = emptyList())
 
     /** The file through a window that moves along it. */
     private class Window(file: File) : AutoCloseable {
@@ -73,6 +74,8 @@ object PdfPeek {
     private val FAX_ODD = Regex("/BlackIs1\\s+true|/EncodedByteAlign\\s+true")
     private val ODD = Regex("/Decode\\s*\\[|/SMask(?![A-Za-z])|/Mask(?![A-Za-z])|/ImageMask\\s+true")
     private val MASK_OF = Regex("/SMask\\s+(\\d+)\\s+\\d+\\s+R")
+    private val CONTENTS = Regex("/Contents\\s+(\\d+)\\s+\\d+\\s+R")
+    private val FLATE = Regex("/Filter\\s*(/FlateDecode(?![A-Za-z])|\\[\\s*/FlateDecode\\s*])")
     private val BOX = Regex("/MediaBox\\s*\\[\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s*]")
 
     /** A text of the file's description: in brackets or in hexadecimal, in UTF-16 behind its mark or in the plain alphabet. */
@@ -107,6 +110,7 @@ object PdfPeek {
     /** What the [file] shows of itself; [go] is asked now and then and ends the look where it says no. */
     fun read(file: File, go: () -> Boolean = { true }): Found = Window(file).use { w ->
         val images = ArrayList<Image>(); val boxes = ArrayList<DoubleArray>(); val masks = HashSet<Int>(); var title = ""; var author = ""
+        val draws = ArrayList<Int>(); val pressed = HashMap<Int, LongArray>()
         var locked = false       // a file under a key: its texts are not readable
         var p = 0L
         while (p < w.size) {
@@ -138,7 +142,11 @@ object PdfPeek {
                     if (data >= 0 && length > 0 && data + length <= w.size) { p = data + length; continue }
                 }
             } else if (PAGE.containsMatchIn(dict)) {
-                BOX.find(dict)?.groupValues?.drop(1)?.map { it.toDoubleOrNull() }?.takeIf { b -> b.all { it != null } }?.let { b -> boxes.add(doubleArrayOf(b[2]!! - b[0]!!, b[3]!! - b[1]!!)) }
+                BOX.find(dict)?.groupValues?.drop(1)?.map { it.toDoubleOrNull() }?.takeIf { b -> b.all { it != null } }?.let { b -> boxes.add(doubleArrayOf(b[2]!! - b[0]!!, b[3]!! - b[1]!!)); draws.add(CONTENTS.find(dict)?.groupValues?.get(1)?.toIntOrNull() ?: 0) }
+            } else if (data >= 0 && FLATE.containsMatchIn(dict) && !dict.contains("/DecodeParms")) {
+                // something pressed, of a length it says itself: what a page draws may be this
+                val length = LENGTH.find(dict)?.groupValues?.get(1)?.toLongOrNull() ?: -1
+                if (length in 1..(4L shl 20) && data + length <= w.size) { pressed[number] = longArrayOf(data, length); p = data + length; continue }
             } else if (!dict.contains("/Type") && (dict.contains("/Producer") || dict.contains("/CreationDate") || dict.contains("/Title"))) {
                 text(dict, "Title").takeIf { it.isNotEmpty() }?.let { title = it }
                 text(dict, "Author").takeIf { it.isNotEmpty() }?.let { author = it }
@@ -147,8 +155,22 @@ object PdfPeek {
         }
         if (locked) { title = ""; author = "" }
         // a picture that only says how see-through another one is, is not a page's picture
-        Found(images.filter { it.number !in masks }, boxes, title, author)
+        Found(images.filter { it.number !in masks }, boxes, title, author, draws.map { pressed[it] })
     }
+
+    /**
+     * The lines of the text layer of page [page] (as [Found.boxes] counts) — of a file this app wrote: the page's content is
+     * read by [Words.read], which knows no other's. Empty for any other page, and for a page without text.
+     */
+    fun words(file: File, found: Found, page: Int): List<Words> = runCatching {
+        val at = found.contents.getOrNull(page) ?: return emptyList(); val box = found.boxes.getOrNull(page) ?: return emptyList()
+        val raw = RandomAccessFile(file, "r").use { r -> ByteArray(at[1].toInt()).also { r.seek(at[0]); r.readFully(it) } }
+        val inf = java.util.zip.Inflater(); inf.setInput(raw)
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
+        while (!inf.finished()) { val n = inf.inflate(buf); if (n <= 0 && (inf.needsInput() || inf.needsDictionary())) break; out.write(buf, 0, n); if (out.size() > (32 shl 20)) return emptyList() }
+        inf.end()
+        Words.read(String(out.toByteArray(), Charsets.ISO_8859_1), box[1]) ?: emptyList()
+    }.getOrDefault(emptyList())
 
     /** The bytes of a picture that is a JPEG or in the way of fax; null where they cannot be had, or are more than [most]. */
     fun bytes(file: File, image: Image, most: Long = 96L shl 20): ByteArray? {

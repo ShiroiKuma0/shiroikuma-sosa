@@ -122,6 +122,7 @@ fun ProcessDialog() {
             if (Processor.stopping) stringResource(R.string.process_stopping) else when (Processor.step) {
                 Processor.FINDING -> stringResource(R.string.process_finding, Processor.done, Processor.total)
                 Processor.MAKING -> stringResource(R.string.process_making, Processor.done, Processor.total)
+                Processor.READING -> stringResource(R.string.process_reading, Processor.done, Processor.total)
                 else -> stringResource(R.string.process_cutting)
             },
             fontWeight = FontWeight.Bold,

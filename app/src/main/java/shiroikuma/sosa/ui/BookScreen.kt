@@ -83,6 +83,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Pin
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -158,6 +159,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // the language of the text: asked for the book ("book") or for the picked pages ("pages")
+    var language by remember { mutableStateOf("") }
     // The shots picked out, by file name; while any is, a tap picks and the bar of the selection shows.
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -216,11 +219,12 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     // What can be done with the picked pages, and with the picked shots: the menus behind “Actions” in the line of the
     // selection, and under a held page or shot. Each is handed the way to close itself.
     val pickedMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(() -> Unit) -> Unit = { close ->
-        SkMenuItem(stringResource(R.string.shots_select_all), { close(); picked = pages.filter { it.page != null }.map { it.key }.toSet() }, icon = Icons.Rounded.SelectAll, tint = SkRole.ICON_CONTACT)
+        SkMenuItem(stringResource(R.string.shots_select_all), { close(); picked = pages.map { it.key }.toSet() }, icon = Icons.Rounded.SelectAll, tint = SkRole.ICON_CONTACT)
         SkMenuItem(stringResource(R.string.shots_select_none), { close(); picked = emptySet() }, icon = Icons.Rounded.Close)
         SkMenuDivider()
         SkMenuItem(stringResource(R.string.pages_leave_out, picked.size), { close(); setAll(picked) { _, f -> f.copy(out = true) }; picked = emptySet() }, icon = Icons.Rounded.VisibilityOff, tint = SkRole.PAGE_OUT)
         SkMenuItem(stringResource(R.string.pages_take_in, picked.size), { close(); setAll(picked) { _, f -> f.copy(out = false) }; picked = emptySet() }, icon = Icons.Rounded.Visibility, tint = SkRole.PAGE_OUT)
+        SkMenuItem(stringResource(R.string.pages_language, picked.size), { close(); language = "pages" }, icon = Icons.Rounded.Translate, tint = SkRole.ICON_MESSAGE, opens = true)
         SkMenuItem(stringResource(R.string.pages_turn_left, picked.size), { setAll(picked) { _, f -> f.copy(turn = (f.turn + 3) % 4) } }, icon = Icons.Rounded.Rotate90DegreesCcw, tint = SkRole.PAGE_HAND)
         SkMenuItem(stringResource(R.string.pages_turn, picked.size), { setAll(picked) { _, f -> f.copy(turn = (f.turn + 1) % 4) } }, icon = Icons.Rounded.Rotate90DegreesCw, tint = SkRole.PAGE_HAND)
         SkMenuItem(stringResource(R.string.pages_tones, picked.size), { close(); toning = true }, icon = Icons.Rounded.Tune, tint = SkRole.PAGE_HAND, opens = true)
@@ -256,6 +260,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     val edge = SkUi.size(SkSize.BLUR_EDGE)
     // Shots from before the edge measure get theirs now, behind the screen.
     LaunchedEffect(id) { ShotWriter.measureMissing(id) }
+    // What is left to read of the book's text is read without being asked for.
+    LaunchedEffect(id) { Processor.opened(context, id) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
         if (!full) TopBar(book.name, onBack) {
@@ -273,6 +279,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                         icon = Icons.Rounded.AspectRatio, tint = SkRole.ICON_SHARE)
                     SkMenuToggle(stringResource(R.string.book_page_numbers), book.pageNumbers, { on -> ProjectStore.update(id) { it.copy(pageNumbers = on) }; if (records.isNotEmpty()) Processor.start(context, id, cutOnly = true) },
                         icon = Icons.Rounded.Pin, tint = SkRole.ICON_MESSAGE)
+                    SkMenuItem(stringResource(R.string.book_language, languageName(book.language)), { menu = false; language = "book" }, icon = Icons.Rounded.Translate, tint = SkRole.ICON_MESSAGE, opens = true)
                     SkMenuDivider()
                     SkMenuItem(stringResource(R.string.book_remake), { menu = false; onGrid("pages"); Processor.remake(context, id) }, icon = Icons.Rounded.RestartAlt, tint = SkRole.ICON_SHARE, enabled = book.shots.isNotEmpty() && Processor.running == null)
                     SkMenuItem(stringResource(R.string.book_rename), { menu = false; renaming = true }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
@@ -292,7 +299,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 if (Processor.due(book)) Processor.start(context, id) else { Processor.start(context, id, cutOnly = true); SkToast.show(nothing) }
                 onGrid("pages")
             }
-            if (showPages) SkPill(stringResource(R.string.book_export), opens = true, icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = !working && pages.any { it.file != null && !it.out }) { shiroikuma.sosa.work.Exporter.open(id) }
+            if (showPages) SkPill(stringResource(R.string.book_export), opens = true, icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = (!working || Processor.step == Processor.READING) && pages.any { it.file != null && !it.out }) { shiroikuma.sosa.work.Exporter.open(id) }
             if (showPages) SkPill(stringResource(R.string.book_show_shots), icon = Icons.Rounded.Collections, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { picked = emptySet(); onGrid("shots") }
             else SkPill(stringResource(R.string.book_show_pages), icon = Icons.AutoMirrored.Rounded.MenuBook, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { onGrid("pages") }
         }
@@ -300,6 +307,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
             when (Processor.step) {
                 Processor.FINDING -> stringResource(R.string.process_finding, Processor.done, Processor.total)
                 Processor.MAKING -> stringResource(R.string.process_making, Processor.done, Processor.total)
+                Processor.READING -> stringResource(R.string.process_reading, Processor.done, Processor.total)
                 else -> stringResource(R.string.process_cutting)
             },
             color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -327,7 +335,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 val shot = book.shots.getOrNull(pg.shotNumber - 1)
                 PageCell(
                     pg, blurred = shot != null && book.blurred(shot, share, median, edge), picked = pg.key in picked, shown = wide && index == at,
-                    onClick = { if (picking) { if (pg.page != null) picked = if (pg.key in picked) picked - pg.key else picked + pg.key } else if (wide) onPageAt(index) else onPage(index) },
+                    onClick = { if (picking) picked = if (pg.key in picked) picked - pg.key else picked + pg.key else if (wide) onPageAt(index) else onPage(index) },
                     onLongClick = { pageMenu = pg.key },
                 ) {
                     // The long-press menu of a page. While pages are picked out it acts on all of them.
@@ -342,8 +350,12 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                                 SkMenuDivider()
                                 if (pg.out) SkMenuItem(stringResource(R.string.page_take_in), { pageMenu = null; setAll(setOf(pg.key)) { _, f -> f.copy(out = false) } }, icon = Icons.Rounded.Visibility, tint = SkRole.PAGE_OUT)
                                 else SkMenuItem(stringResource(R.string.page_leave_out), { pageMenu = null; setAll(setOf(pg.key)) { _, f -> f.copy(out = true) } }, icon = Icons.Rounded.VisibilityOff, tint = SkRole.PAGE_OUT)
-                                SkMenuItem(stringResource(R.string.shot_delete), { pageMenu = null; removingPages = setOf(pg.key) }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
+                            } else {
+                                // a shot in which no book was found has no page to set anything for — it can be picked, and deleted
+                                SkMenuItem(stringResource(R.string.shot_select), { pageMenu = null; picked = setOf(pg.key) }, icon = Icons.Rounded.CheckCircle, tint = SkRole.ICON_CONTACT)
+                                SkMenuDivider()
                             }
+                            SkMenuItem(stringResource(R.string.shot_delete), { pageMenu = null; removingPages = setOf(pg.key) }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
                         }
                     }
                 }
@@ -459,9 +471,9 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     // Pages go with the shots they were made from: a page out of a PDF is its own shot, a page of a spread shares one with the
     // page beside it. A page whose shot must stay — the page beside it is not picked — cannot go, and is left out of the book.
     removingPages?.let { keys ->
-        val made = pages.filter { it.page != null }
-        val chosen = made.filter { it.key in keys }
-        val whole = chosen.map { it.shot.shot }.distinct().filter { shot -> made.none { it.shot.shot == shot && it.key !in keys } }.toSet()
+        // a shot in which no book was found stands in the grid as one place, and goes like a page that is its shot's only one
+        val chosen = pages.filter { it.key in keys }
+        val whole = chosen.map { it.shot.shot }.distinct().filter { shot -> pages.none { it.shot.shot == shot && it.key !in keys } }.toSet()
         val halves = chosen.filter { it.shot.shot !in whole }
         if (chosen.isEmpty()) removingPages = null
         else SkDialog(
@@ -471,7 +483,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 SkPill(stringResource(R.string.sk_cancel)) { removingPages = null }
                 SkPill(stringResource(if (whole.isEmpty()) R.string.page_leave_out else R.string.book_delete_confirm), main = true, destructive = true) {
                     removingPages = null; picked = emptySet()
-                    if (halves.isNotEmpty()) setAll(halves.map { it.key }.toSet()) { _, f -> f.copy(out = true) }
+                    if (halves.any { it.page != null }) setAll(halves.map { it.key }.toSet()) { _, f -> f.copy(out = true) }
                     if (whole.isNotEmpty()) { selected = selected - whole; ProjectStore.deleteShots(id, whole) }
                 }
             },
@@ -480,6 +492,13 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
             if (whole.isNotEmpty() && halves.isNotEmpty()) androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 8.dp))
             if (halves.isNotEmpty()) Text(stringResource(R.string.pages_delete_halves, halves.size))
         }
+    }
+    if (language == "book") LanguageDialog(stringResource(R.string.language_title_book), book.language, R.string.language_auto, stringResource(R.string.language_note_book), { language = "" }) { code ->
+        language = ""
+        if (code != book.language) { ProjectStore.update(id) { it.copy(language = code) }; Processor.fixed(context, id) }
+    }
+    if (language == "pages") LanguageDialog(stringResource(R.string.pages_language, picked.size), null, R.string.language_book, stringResource(R.string.language_note_page), { language = "" }) { code ->
+        language = ""; setAll(picked) { _, f -> f.copy(language = code) }; picked = emptySet()
     }
     if (deleting) DeleteDialog(book, onDismiss = { deleting = false }) { deleting = false; onBack(); ProjectStore.delete(id) }
 }

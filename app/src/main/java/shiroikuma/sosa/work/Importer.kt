@@ -52,7 +52,7 @@ object Importer {
 
     /** How it ended: the new [book], or none — stopped, or failed with [error] ([LOCKED], [UNREADABLE], or what the system said). */
     /** How an import ended; [drawn] of its [pages] could not be taken as the pictures they are in the file, and were drawn. */
-    class Outcome(val book: String?, val name: String, val pages: Int, val stopped: Boolean, val error: String, val drawn: Int = 0)
+    class Outcome(val book: String?, val name: String, val pages: Int, val stopped: Boolean, val error: String, val drawn: Int = 0, /** How many pages came with their text. */ val texts: Int = 0)
 
     /** How many pages of the import in work were drawn instead of taken as they are. */
     private var redrawn = 0
@@ -136,7 +136,7 @@ object Importer {
                     val begun = java.util.concurrent.CountDownLatch(1)
                     post { Processor.start(app, book.id, quiet = true); begun.countDown() }
                     begun.await()
-                    while (Processor.running == book.id) { if (stop) Processor.stop(); Thread.sleep(80) }
+                    while (Processor.running == book.id && Processor.step != Processor.READING) { if (stop) Processor.stop(); Thread.sleep(80) }
                 }
             }.exceptionOrNull()
             post {
@@ -146,7 +146,7 @@ object Importer {
                     ProjectStore.delete(book.id)
                     outcome = Outcome(null, book.name, done, error == null, error?.let { it.message?.take(300) ?: it.toString().take(300) } ?: "")
                 } else {
-                    outcome = Outcome(book.id, book.name, done, false, "", redrawn)
+                    outcome = Outcome(book.id, book.name, done, false, "", redrawn, texts)
                     // where another book's pages were in work just then, this one's are made behind it
                     Processor.kick(app, book.id)
                 }
@@ -155,7 +155,11 @@ object Importer {
         }
     }
 
+    /** How many pages of the import in work came with their text. */
+    @Volatile var texts = 0; private set
+
     private fun pages(o: Offer, id: String) {
+        texts = 0
         val originals = ProjectStore.originals(id) ?: error("no storage"); val thumbs = ProjectStore.thumbs(id) ?: error("no storage")
         open(o.file).use { pdf ->
             val n = pdf.pageCount
@@ -166,7 +170,13 @@ object Importer {
             fun hand() { if (fresh.isNotEmpty()) { val some = fresh.toList(); fresh.clear(); ProjectStore.update(id) { it.copy(shots = it.shots + some) } } }
             for (i in 0 until n) {
                 if (stop) return
-                fresh.add(pdf.openPage(i).use { page -> one(o.file, page, images?.get(i), boxes?.get(i), originals, thumbs, "%04d".format(i + 1), trust) })
+                val shot = pdf.openPage(i).use { page -> one(o.file, page, images?.get(i), boxes?.get(i), originals, thumbs, "%04d".format(i + 1), trust) }
+                // The text this app laid over the page comes with it, and is kept as it is: the page is not read again.
+                if (boxes != null && shot.width > 0 && shot.height > 0) runCatching {
+                    val words = PdfPeek.words(o.file, o.peek, i)
+                    if (words.isNotEmpty()) { Texts.give(ProjectStore.texts(id) ?: error("no storage"), shot.file.substringBeforeLast('.') + "_S", Export.said(words, boxes[i][0], boxes[i][1]), shot.width, shot.height); texts++ }
+                }
+                fresh.add(shot)
                 if (fresh.size >= 10) hand()
                 done = i + 1
             }

@@ -1,5 +1,158 @@
 # 白い熊 走査 — changelog
 
+## Unreleased
+
+### 白い熊 走査
+
+- 0.0.1+000 (the first build after the release; 白い熊 chose the step 0.0.1):
+  - **The black camera picture has a cause, and it is taken away.** 白い熊 left the black picture on the screen, and the
+    camera service was read while it lasted: the phone's rear camera “0” is three lenses under one name, and had gone
+    over to the ultra-wide, its macro lens, when something came nearer than the main lens can focus (the focus ran to its
+    nearest point at 16:15:40). From there the app got black frames, 30 a second — which is why the watch for frames that
+    stop never fired —, and the phone did not go back. The shot taken then is black, and its EXIF says 1.95 mm where the
+    shot before says 5.75. The app now opens the main lens as a camera of its own (the phone's “2”), which has nothing
+    to go over to. Where that does not start or gives no frame, the camera of all lenses is bound after all; a frame
+    through another lens then has it bound again, and no shot is taken meanwhile.
+  - **A shot in which no book was found can be deleted in the grid of pages**: it has “Select” and “Delete” in its menu,
+    can be picked by a tap like a page, and goes with “Delete the selected”. Before, its menu had only “Open” (白い熊: the
+    black shot “can't be deleted now”).
+  - On the phone the main lens does open by itself: the trace of the next session says “camera 2 (the main lens by itself),
+    focal length 5.75 mm”. Whether the picture now stays through a whole shoot is 白い熊's to say.
+- 0.0.1+001:
+  - **A burnt-out shot is told at once, and the exposure is measured again.** The exposure is held from about a second
+    after the camera opens — in 白い熊's “English” on the dark cover (1/25 s, ISO 721) —, and every white page after it
+    was burnt out: 82 to 84 in 100 of the paper at the limit in red and green, the paper yellow, the print olive and
+    thinned, the book a book of colour pages. Every shot's middle is now measured behind the shutter
+    (`Sharpness.burnt`); with 30 in 100 or more at the limit (good shots stay under 15) the phone vibrates twice as for a
+    blurred shot, the next press takes the shot again (“Too bright — the next press takes it again”; “Keep it” leaves
+    it), the exposure is measured anew at once, and the trace gets a line. Not checked on the phone.
+  - **A book of plain print is no longer taken for a book of colour pages because of its cover's flap.** In 白い熊's
+    “Japanese vertical” the purple flap of the jacket lay under every right page, inside the book's outline: 3 in 100
+    of each right page were coloured, and the middle page of the book came to 13 in 1000, over the limit of 10 — so every
+    page was made as a colour page. What a book is, is now told by the colour within its pages: what lies in a page's
+    rim alone does not count, nor do single coloured points. The four test books and the two new ones come out right
+    on the PC (the cookbook stays a book of colour pages). A book made before this stays what it was.
+- Built with 0.1.0+000 (written before it):
+  - **A page that stands up no longer loses its upper corner.** In 白い熊's second “English” the left page of shot 10
+    stood up steeply, and the network left its upper left corner out of the book. The outline still came right, from
+    the long edges, but the page's own top edge followed the cut: the running head and the first two lines were gone,
+    the third cut through. Where the mask stays far from a corner of its outline (more than 8 in 100 of the diagonal;
+    ordinary shots stay under 7), the paper around the mask is now added, as it already was for an outline far from a
+    rectangle. On the PC the lines are back; the four other shots of the test books it touches come out as before.
+    Books made before are made anew for it (`Pipeline.FOUND_BY` 4) — which also lets “Japanese vertical” be told as
+    print.
+- 0.1.0+001 — the text of the pages is read (stage 6, first part). (0.1.0+000 is the same build with the `INTERNET`
+  permission that ONNX Runtime's manifest brings along; it was not delivered. +001 takes the permission and the
+  library's telemetry provider out.)
+  - **Every page's text is read in the app, behind the making of the pages**: while the camera is open on one thread
+    of low priority, giving way to every new shot; after the cut, with the camera closed, five pages at a time. The
+    book is whole meanwhile — it can be looked at, corrected and exported; a correction or a new shot interrupts the
+    reading, which goes on afterwards where it was. The progress says “Reading the text: page n of m”.
+  - **Japanese, English, Czech, German and Russian, told by the page itself**: a page of kana and kanji is read as
+    Japanese (columns or rows, furigana left out, in reading order); on any other page every line is read as Latin
+    and as Cyrillic script and kept as what it is, so that a page with a Russian and a German column is read as both.
+  - **The language can be set by hand**: for the book (its menu, “Language of the text”), for one page (“Language”
+    under the page) and for the picked pages (“Language” in the selection's menu) — “Automatic” for the book, “As the
+    book” for a page, one of the five languages, or “No text” for what is not to be read.
+  - Under a page stands what was read of it: its language and the number of its lines.
+  - What is read is kept beside the page's whole picture (`work/<shot>_<side>.text.json`: the lines with their place,
+    their text and how sure it is). **It is not in the exported PDF yet** — that is the next build.
+  - The models are in the package (149 MB: PP-OCRv6 small, PP-OCRv5 East Slavic, NDLOCR-Lite's three recognisers),
+    run by ONNX Runtime 1.32.0. No network: the app still has no `INTERNET` permission.
+  - A page standing up steeply no longer loses its upper lines: where the book's outline is believed but the mask
+    lost a corner, the paper around it is added (`Spread.away`). Books made before are made anew when they are next
+    processed.
+  - In the source, not yet used: `Pdf` can lay a page's text over its picture, not drawn.
+- 0.1.0+002 — the reading measured. On the phone 0.1.0+001 read a page of English in 47 s on its thread (five at a
+  time: 9 s a page), ten times the PC's time.
+  - Cyrillic script is looked for in a page's ten longest lines; a page that shows none is read the Latin way alone,
+    instead of every line both ways.
+  - With the capture's trace on, every page's reading writes its steps (finding the lines, telling the script,
+    cutting out, reading) with the processor's time and the core; a book of twelve pages or more is read a quarter
+    each with one, two, three and five pages at a time.
+  - A page is German or Czech only where the marked letters are a fair share of its text: two “ö” in names had made
+    an English page German.
+  - What was read before is read anew (`Texts.READ_BY`).
+- 0.1.0+003 — the reading measured again. In 0.1.0+002 a page took 15 s alone, and 30 to 45 s each with two to five at a
+  time: more pages at a time gained nothing.
+  - One page is read at a time.
+  - A line is read the Cyrillic way only where its Latin reading is unsure or made of marks and spaces; the sample of ten
+    lines is gone. The short Russian captions on German pages are back.
+  - With the capture's trace on, a book of twelve pages or more is read in three parts: ONNX Runtime with four threads
+    of its own, its XNNPACK engine, and five pages at a time at an ordinary priority.
+- 0.1.0+004 — 0.1.0+003 fell while reading: a SIGSEGV inside ONNX Runtime's XNNPACK engine, at the first line read with
+  it (with the trace on, in a book of twelve pages or more). The engine is no longer used.
+  - A page is read with four threads of ONNX Runtime's own: 8 s a page in 0.1.0+003, against 12 s with one.
+  - With the trace on, a book of twelve pages or more is read in three parts: that way; five pages at a time at an
+    ordinary priority; two pages at a time with four threads each.
+- 0.1.0+005 — lighter reading, measured. 0.1.0+004 showed five pages at a time at an ordinary priority to be the
+  fastest way (6.5 s a page of text); that is how a book is read now.
+  - The lines are found on a smaller picture (1120 points instead of 1600): half the time of that step, the errors
+    of the checked pages within their noise.
+  - With the capture's trace on, a book of twelve pages or more is read in two halves: with the Latin recogniser as it
+    is, and with its convolutions in 8 bit (`ocr/latin8.onnx`, made by `.scratch/ocr/light.py`: 1.7 times as fast on
+    the PC, 25 wrong characters where the other has 19 over three checked pages).
+- 0.2.0+000 — the text goes into the export (stage 6, second part):
+  - **The PDF carries the text of its pages**, laid over each page's picture and not drawn: it can be searched and
+    copied in a reader, and the pictures in the file are what they were. Switch “Text in the PDF, to search and copy”
+    in the export's dialog, on unless switched off.
+  - **The text as a file beside the PDF** (`<title>.txt`, UTF-8), switch “Text as a file beside it”, off unless
+    switched on: the lines put together into paragraphs, a word broken at a line's end joined, a paragraph carried
+    over the end of a page, page numbers and running heads left out, furigana left out, Japanese joined without spaces.
+  - The lines lie where the page's picture went: the fine turn by hand, the cut, the quarter turns. A line the cut
+    leaves out, or that lies in a region made paper, is not in the text.
+  - The dialog says how many pages have no text read yet; they go into the file without text.
+  - The Latin recogniser with its convolutions in 8 bit is the one in the package (白い熊, 2026-12-20), the full one is
+    gone: 4.4 s a page of text on the phone instead of 6.2, 25 wrong characters instead of 19 over three checked
+    pages, the package 21 MB smaller than 0.1.0+005. The measuring in halves is gone.
+- 0.5.0+001: in “Review the text” a page of lines that run downwards has its two halves side by side, the text on
+  the left and the page on the right (白い熊, 2026-12-20), the bar between them carried sideways. The sheet is as
+  high as the space there, begins at its right edge and is moved sideways.
+- 0.5.0+000 (the screens not seen before the build):
+  - **The page keeps its size when the keyboard comes** (白い熊, 2026-12-20: “it should keep the zoom, just move the
+    visible part above the keyboard when necessary”): the picture is moved up as far as the open line needs, no
+    further, and comes back when the box closes. 0.4.0+001 and +002 drew the page smaller over the keyboard.
+  - **“Review the text”** (白い熊, 2026-12-20), a pill under a page: the page above, what was read of it below, with a
+    bar between them that is carried up and down (a thin line with a handle, as 白い熊 Jami has it; its place is kept).
+    The text below is laid out as the page is — every line where its print lies, as high as its print and drawn out
+    to its length, vertical lines with their letters one under the other —, so the two halves are one sheet: a finger
+    on either moves and enlarges both. No keyboard until a line is tapped, in either half; then it is corrected in its
+    box, and with the keyboard closed the reading goes on. “Previous” and “Next” at the foot lead through the book
+    without leaving the review; the pill between them, with the page's number, ends it.
+- 0.4.0+002: a line is opened only on the whole screen — beside the grid a tap on the page, wherever it falls,
+  gives the page the whole screen (白い熊, 2026-12-20); “Remove the line” is red; “OK” beside it closes the box.
+- 0.4.0+001 (the screen not seen before the build):
+  - **The text is corrected on the page itself** (白い熊, 2026-12-20, over 0.4.0+000: “it's very hard to see, we lose
+    orientation”): no tool of its own any more. A tap on a line of the page opens it in a box of the theme's colours
+    above the line — beside a line that runs downwards —, with the line framed; a tap on another line goes there, a tap
+    elsewhere, the way back, a swipe to the next page or the keyboard's “Done” keeps what the box says. The page stays
+    whole and can be enlarged as ever. In the box: “As read”, and “Remove the line” / “Put the line back”. A short bar
+    before a line marks what the reader doubted (red) and what was set by hand (blue). “Read the text again” is a pill
+    under the page, shown where the page has text set by hand or come with a PDF.
+- 0.4.0+000 (the screen not seen before the build):
+  - **The text of a page can be corrected, in a list of its lines** — each line's strip of the page over what it says
+    (“Text” under a page). 白い熊 found it hard to see and to keep one's place in; the next build drops the list.
+    What stays from it: a corrected page is kept as given text — never read over, it goes into the PDF and the text
+    file as corrected, follows a new cut or turn, and falls only with a retake of its shot —, a line can be put back to
+    what was read or taken out of the text, and “Read again” throws the corrections away, behind a warning.
+- 0.3.0+000:
+  - **A PDF of this app's making is taken in with its text** (白い熊, 2026-12-20: “export, import, export — should save
+    identical”). The lines laid over each page are read out of the file and kept as the page's given text (`texts/` in
+    the book); such a page is not read again, and the export writes its text back. The writer now works every line out
+    from its numbers as they stand in the file — size in hundredths of a point, direction in hundredths of a degree —,
+    so a file written, taken in and written again in the same quality is the same file to the last byte: checked with
+    白い熊's “English” and “Japanese vertical” in all four qualities, and three times round. A file of 0.2.0+000 comes
+    back with its lines within 0.07 points of where they were, and is the same from then on. The import's end says how
+    many pages came with their text. Text of other programs' PDFs is not taken.
+  - **A page keeps its size on paper from the first round**: its height follows the shape of the picture that goes
+    into the file. A reduced colour page came back 0.08 points lower once (the cover of “English”).
+  - A book whose text is still to be read is read when it is opened. In 0.2.0+000 the reading began only with
+    “Process the pages”: after the install nothing was read anew, and 白い熊's export came without text and with an
+    empty text file (2026-12-20).
+  - A running head is left out of the text file when it stands at the top of two pages, not three.
+  - **A shot counts as blurred below 32 hundredths, not 25** (the setting's default on the UI page): in four books
+    from the phone exactly one shot each lay between 25 and 32 — the soft ones 白い熊 saw —, and none between 31 and 34.
+
 ## 0.0.0+033 — 2026-12-20
 
 ### 白い熊 走査

@@ -176,7 +176,18 @@ fun ShotScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
 
 /** [picture] turned clockwise by [turn] degrees, fitted into the space, enlarged and moved by the fingers. */
 @Composable
-internal fun Zoomable(picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> Unit)? = null, onZoomed: ((Boolean) -> Unit)? = null, onSwipe: (Int) -> Unit) {
+internal fun Zoomable(
+    picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> Unit)? = null, onZoomed: ((Boolean) -> Unit)? = null,
+    /** Told where in the picture a tap fell, as shares of its width and height (a picture not turned only); true where it took the tap. */
+    onTapAt: ((Float, Float) -> Boolean)? = null,
+    /** Laid over the picture; it is given the way from a place in the picture, in shares, to the place on the screen. */
+    over: (@Composable ((Float, Float) -> Offset) -> Unit)? = null,
+    /** How far the picture is moved up, in points of the screen — out of the keyboard's way, without changing its size. */
+    lift: Float = 0f,
+    onSwipe: (Int) -> Unit,
+) {
+    val liftNow by androidx.compose.runtime.rememberUpdatedState(lift)
+    val tapped by androidx.compose.runtime.rememberUpdatedState(onTap); val tappedAt by androidx.compose.runtime.rememberUpdatedState(onTapAt)
     var space by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember(key) { mutableFloatStateOf(1f) }
     var offset by remember(key) { mutableStateOf(Offset.Zero) }
@@ -194,6 +205,7 @@ internal fun Zoomable(picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> U
         return Offset(o.x.coerceIn(-x, x), o.y.coerceIn(-y, y))
     }
     var pull by remember(key) { mutableFloatStateOf(0f) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     Canvas(
         Modifier.fillMaxSize().clipToBounds().onSizeChanged { space = it }
             .pointerInput(key, most) {
@@ -236,7 +248,11 @@ internal fun Zoomable(picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> U
                 }
             }
             .pointerInput(key, most, fit) {
-                detectTapGestures(onTap = { onTap?.invoke() }, onDoubleTap = { at ->
+                detectTapGestures(onTap = { at ->
+                    val k = fit * zoom
+                    val u = (at.x - size.width / 2f - offset.x) / k / picture.width + 0.5f; val v = (at.y + liftNow - size.height / 2f - offset.y) / k / picture.height + 0.5f
+                    if (!(turn == 0 && k > 0 && tappedAt?.invoke(u, v) == true)) tapped?.invoke()
+                }, onDoubleTap = { at ->
                     val point = (1f / fit).coerceIn(1f, most)
                     val middle = Offset(size.width / 2f, size.height / 2f)
                     if (zoom > 1.01f) { zoom = 1f; offset = Offset.Zero }
@@ -245,12 +261,14 @@ internal fun Zoomable(picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> U
             },
     ) {
         withTransform({
-            translate(size.width / 2 + offset.x + pull, size.height / 2 + offset.y)
+            translate(size.width / 2 + offset.x + pull, size.height / 2 + offset.y - lift)
             scale(fit * zoom, fit * zoom, Offset.Zero)
             rotate(turn.toFloat(), Offset.Zero)
             translate(-picture.width / 2f, -picture.height / 2f)
         }) {
             drawImage(picture, dstOffset = IntOffset.Zero, filterQuality = if (fit * zoom >= 1f) FilterQuality.None else FilterQuality.Medium)
         }
+    }
+    over?.invoke { u, v -> Offset(space.width / 2f + offset.x + pull + (u - 0.5f) * picture.width * fit * zoom, space.height / 2f + offset.y - lift + (v - 0.5f) * picture.height * fit * zoom) }
     }
 }

@@ -74,6 +74,8 @@ object ProjectStore {
     fun work(id: String): File? = dir(id)?.let { File(it, "work").apply { mkdirs() } }
     /** The pages made from the shots. */
     fun pages(id: String): File? = dir(id)?.let { File(it, "pages").apply { mkdirs() } }
+    /** The text of pages that is kept as it is: what came with a PDF. Not made again like what lies in `work/`. */
+    fun texts(id: String): File? = dir(id)?.let { File(it, "texts").apply { mkdirs() } }
     fun original(id: String, shot: Shot): File? = originals(id)?.let { File(it, shot.file) }
     fun thumb(id: String, shot: Shot): File? = thumbs(id)?.let { File(it, shot.file) }
 
@@ -119,7 +121,7 @@ object ProjectStore {
         gone.forEach { shot -> original(id, shot)?.delete(); thumb(id, shot)?.delete() }
         // what was made from them goes with them
         val names = gone.map { it.file.substringBeforeLast('.') }
-        listOfNotNull(work(id), pages(id)).forEach { dir -> dir.listFiles().orEmpty().filter { f -> names.any { f.name.startsWith("$it.") || f.name.startsWith("${it}_") } }.forEach { it.delete() } }
+        listOfNotNull(work(id), pages(id), texts(id)).forEach { dir -> dir.listFiles().orEmpty().filter { f -> names.any { f.name.startsWith("$it.") || f.name.startsWith("${it}_") } }.forEach { it.delete() } }
     }
 
     /** Deletes a project with everything in it. */

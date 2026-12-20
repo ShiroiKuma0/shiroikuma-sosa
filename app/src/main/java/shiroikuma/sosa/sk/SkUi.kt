@@ -196,7 +196,7 @@ enum class SkSize(val key: String, val group: SkGroup, val default: Int, val min
     // below which share of a project's middle sharpness a shot counts as blurred.
     FOCUS_WAIT("focus_wait", SkGroup.CAPTURE, 600, 0, 2000, 50, SkUnit.MS, R.string.sk_size_focus_wait),
     CAPTURE_ARROW_SIZE("capture_arrow_size", SkGroup.CAPTURE, 40, 24, 96, 4, SkUnit.DP, R.string.sk_size_capture_arrow),
-    BLUR_EDGE("blur_edge", SkGroup.SHOTS, 25, 15, 40, 1, SkUnit.WEIGHT, R.string.sk_size_blur_edge),
+    BLUR_EDGE("blur_edge", SkGroup.SHOTS, 32, 15, 40, 1, SkUnit.WEIGHT, R.string.sk_size_blur_edge),
     BLUR_SHARE("blur_share", SkGroup.SHOTS, 50, 10, 90, 5, SkUnit.PERCENT, R.string.sk_size_blur_share),
     SHOT_CELL("shot_cell", SkGroup.SHOTS, 104, 64, 200, 4, SkUnit.DP, R.string.sk_size_shot_cell),
 

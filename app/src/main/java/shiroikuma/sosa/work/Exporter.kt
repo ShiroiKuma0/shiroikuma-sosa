@@ -35,7 +35,7 @@ object Exporter {
     var stopping by mutableStateOf(false); private set
 
     /** How an export ended: the file's name and size, or that it was stopped, or what went wrong. */
-    class Outcome(val name: String, val file: String, val bytes: Long, val pages: Int, val stopped: Boolean, val error: String)
+    class Outcome(val name: String, val file: String, val bytes: Long, val pages: Int, val stopped: Boolean, val error: String, val text: String = "")
     var outcome by mutableStateOf<Outcome?>(null); private set
 
     @Volatile private var stop = false
@@ -51,13 +51,28 @@ object Exporter {
     fun stop() { if (writing) { stop = true; stopping = true } }
 
     /** The pages that go into the book: every page that is made and not left out, in reading order. */
-    fun pages(book: Project): List<Export.Page> {
+    fun pages(book: Project, words: Boolean = false): List<Export.Page> {
         // a page that came out of a PDF is as fine as it came; a page made from a shot is taken to be of the usual fineness
         val fine = book.shots.filter { it.given && it.density > 0 }.associate { it.file to it.density }
         return Processor.pages(book).filter { it.page != null && !it.out }.mapNotNull { p ->
-            p.file?.takeIf { it.isFile }?.let { Export.Page(it, p.page?.colour != true && it.extension.lowercase() == "png", fine[p.shot.shot] ?: Export.FINE) }
+            p.file?.takeIf { it.isFile }?.let { f ->
+                val said = if (!words) emptyList() else Processor.whole(book.id, p)?.let { w -> Texts.said(w, p.page!!, p.fix, Texts.tag(book, p.fix)) }.orEmpty()
+                Export.Page(f, p.page?.colour != true && f.extension.lowercase() == "png", fine[p.shot.shot] ?: Export.FINE, said)
+            }
         }
     }
+
+    /** How many of the pages that go into the book have no text read as they stand — not counting those that are not to be read. */
+    fun unread(book: Project): Int = Processor.pages(book).count { p ->
+        p.page != null && !p.out && p.file?.isFile == true && Processor.whole(book.id, p)?.let { w -> Texts.current(w, p.fix?.turn ?: 0, Texts.tag(book, p.fix)) } != true
+    }
+
+    /** Whether the PDF gets the pages' text laid over them, and whether the text is written beside it as a file: kept in the app's preferences. */
+    private const val LAYER = "export_text_layer"; private const val FILE = "export_text_file"
+    fun layer(context: Context): Boolean = context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).getBoolean(LAYER, true)
+    fun textFile(context: Context): Boolean = context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).getBoolean(FILE, false)
+    fun layer(context: Context, on: Boolean) { context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).edit().putBoolean(LAYER, on).apply() }
+    fun textFile(context: Context, on: Boolean) { context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).edit().putBoolean(FILE, on).apply() }
 
     /** How many pages of the book are left out of it by hand. */
     fun leftOut(book: Project): Int = Processor.pages(book).count { it.page != null && it.out }
@@ -104,7 +119,8 @@ object Exporter {
     fun start(context: Context, id: String, tree: Uri) {
         val project = shiroikuma.sosa.project.ProjectStore.get(id) ?: return
         if (writing) return
-        val app = context.applicationContext; val pages = pages(project)
+        val app = context.applicationContext; val layer = layer(app); val beside = textFile(app)
+        val pages = pages(project, layer || beside)
         app.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).edit().putString(LAST, tree.toString()).apply()
         book = id; outcome = null; stop = false; stopping = false; done = 0; total = pages.size; writing = true
         val producer = app.getString(R.string.app_name) + " " + (runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "")
@@ -118,9 +134,21 @@ object Exporter {
                 // the directory may have given the file another name, where one of this name was there already
                 runCatching { app.contentResolver.query(doc, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> name = n } } }
                 val size = checkNotNull(app.contentResolver.openOutputStream(doc, "w")) { "the file could not be opened" }.buffered(1 shl 16).use { out ->
-                    Export.write(pages, out, project.name, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality)) { n -> done = n; !stop }
+                    Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density) }, out, project.name, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality)) { n -> done = n; !stop }
                 }
-                if (size < 0) Outcome(project.name, name, 0, done, true, "") else { done = pages.size; Outcome(project.name, name, size, pages.size, false, "") }
+                if (size < 0) Outcome(project.name, name, 0, done, true, "") else {
+                    done = pages.size
+                    // the text beside the PDF, under the same name
+                    var text = ""
+                    if (beside) {
+                        val words = shiroikuma.sosa.export.TextFile.book(pages.map { it.said })
+                        val txt = checkNotNull(DocumentsContract.createDocument(app.contentResolver, into, "text/plain", name.removeSuffix(".pdf") + ".txt")) { "the text file could not be made there" }
+                        text = name.removeSuffix(".pdf") + ".txt"
+                        runCatching { app.contentResolver.query(txt, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> text = n } } }
+                        checkNotNull(app.contentResolver.openOutputStream(txt, "w")) { "the text file could not be opened" }.use { it.write(words.toByteArray(Charsets.UTF_8)) }
+                    }
+                    Outcome(project.name, name, size, pages.size, false, "", text)
+                }
             } catch (e: Throwable) { Outcome(project.name, name, 0, done, false, e.message?.take(300) ?: e.toString().take(300)) }
             // a file that is not whole is not left behind
             if (end.stopped || end.error.isNotEmpty()) doc?.let { d -> runCatching { DocumentsContract.deleteDocument(app.contentResolver, d) } }

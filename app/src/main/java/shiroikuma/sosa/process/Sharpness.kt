@@ -34,6 +34,29 @@ object Sharpness {
         return squares / n - mean * mean
     }
 
+    /** A shot with this share of [burnt] or more is burnt out: good shots stay under 0.15, the burnt-out book of 2026-12-20 had 0.82 and more. */
+    const val BURNT = 0.30
+
+    /**
+     * How much of the picture's middle (a quarter in from every side) is burnt out: the share of its points
+     * that stand at the limit in any colour. [argb] holds [width] × [height] points. Paper so bright has lost
+     * its print and its tint — a shot taken with an exposure that was measured on something darker.
+     */
+    fun burnt(argb: IntArray, width: Int, height: Int): Double {
+        if (width < 4 || height < 4 || argb.size < width * height) return 0.0
+        var at = 0
+        var n = 0
+        for (y in height / 4 until height - height / 4) {
+            val row = y * width
+            for (x in width / 4 until width - width / 4) {
+                val p = argb[row + x]
+                if (maxOf((p shr 16) and 255, (p shr 8) and 255, p and 255) >= 250) at++
+                n++
+            }
+        }
+        return if (n == 0) 0.0 else at.toDouble() / n
+    }
+
     /** What [edge] gives for a picture with too little print to judge: neither sharp nor blurred. */
     const val NO_PRINT = -2.0
 
@@ -41,7 +64,7 @@ object Sharpness {
      * How steep the edges of the print are: the brightness step between neighbouring points, as a share of
      * the whole step from paper to ink around it. Unlike [laplacianVariance] the figure does not grow with
      * the amount of print, so one limit holds for a full page and for a page of three lines: sharp print
-     * comes near 0.3 and above, blurred print stays under 0.25. [luma] holds [width] × [height] brightness
+     * comes to 0.34 and above, soft print stays at 0.31 and under (four books of 2026-12-20; the limit is 0.32). [luma] holds [width] × [height] brightness
      * values at about half the camera's resolution. The picture is laid out in squares of [block] points;
      * only squares that hold both paper and ink count, and the figure is taken near the top of what they
      * give (the 95th of a hundred), so that a page blurred in one half still shows its sharp half.

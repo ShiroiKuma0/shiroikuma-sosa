@@ -102,6 +102,8 @@ data class Project(
     val author: String = "",
     /** The quality the book is exported in: a place in `Export.LEVELS`; 1 is the usual one. */
     val quality: Int = 1,
+    /** The language of the book's text: a code of `Texts.LANGUAGES`, `none` for a book that is not read, empty for what the pages say themselves. */
+    val language: String = "",
 ) {
     /** The outline set by hand for the shot [shot]; null where none is set, or the shot was taken again since. */
     fun outline(shot: String): shiroikuma.sosa.process.Outline? {
@@ -149,7 +151,7 @@ data class Project(
      * hundredths the shot is blurred, and a shot with too little print to judge is never called so. A shot
      * from before that measure is compared with the project's middle sharpness: under [sharePercent] of it.
      */
-    fun blurred(shot: Shot, sharePercent: Int, median: Double = medianSharpness, edgePercent: Int = 25): Boolean = when {
+    fun blurred(shot: Shot, sharePercent: Int, median: Double = medianSharpness, edgePercent: Int = 32): Boolean = when {
         shot.edge >= 0 -> shot.edge * 100 < edgePercent
         shot.edge < -1.5 -> false
         else -> shot.sharpness >= 0 && median > 0 && shot.sharpness < median * sharePercent / 100.0
@@ -197,6 +199,7 @@ object ProjectJson {
         put("page_numbers", project.pageNumbers)
         put("author", project.author)
         put("quality", project.quality)
+        put("language", project.language)
         put("arrow", project.arrow)
         put("shots", JSONArray().apply {
             project.shots.forEach { s ->
@@ -237,6 +240,7 @@ object ProjectJson {
             pageNumbers = o.optBoolean("page_numbers", true),
             author = o.optString("author", ""),
             quality = o.optInt("quality", 1).coerceIn(0, 9),
+            language = o.optString("language", "").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "",
             arrow = quarter(o.optInt("arrow", 0)),
             shots = (0 until shots.length()).mapNotNull { i ->
                 val s = shots.optJSONObject(i) ?: return@mapNotNull null

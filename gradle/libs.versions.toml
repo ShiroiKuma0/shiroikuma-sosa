@@ -15,6 +15,7 @@ camera = "1.7.0"
 
 # OpenCV: the picture work of the page pipeline and the run of the segmentation network; Apache-2.0.
 opencv = "4.12.0"
+onnxruntime = "1.32.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -36,6 +37,7 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera" }
 androidx-camera-compose = { group = "androidx.camera", name = "camera-compose", version.ref = "camera" }
 opencv = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
+onnxruntime = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

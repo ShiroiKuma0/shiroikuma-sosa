@@ -222,4 +222,129 @@ class ExportTest {
         assertEquals(0.8, Export.keep(Export.Page(file, true), small), 1e-9)
         assertEquals(1.0, Export.keep(Export.Page(file, true, 240.0), small), 0.0)
     }
+
+    @Test
+    fun aLineReadOnTheWholePictureLiesRightInTheFinishedPage() {
+        val dir = java.nio.file.Files.createTempDirectory("texts").toFile()
+        val whole = java.io.File(dir, "0001_L.bw.png").also { it.writeBytes(ByteArray(10)) }
+        fun kept(turn: Int, w: Int, h: Int, q: List<Int>) = shiroikuma.sosa.work.Texts.file(whole).writeText(org.json.JSONObject()
+            .put("of", shiroikuma.sosa.work.Texts.mark(whole, turn, "")).put("turn", turn).put("width", w).put("height", h)
+            .put("lines", org.json.JSONArray().put(org.json.JSONObject().put("t", "abc").put("u", false).put("q", org.json.JSONArray(q)))).toString())
+        fun page(cut: IntArray?) = shiroikuma.sosa.process.PageRecord("L", intArrayOf(0, 0, 1, 1), 0.0, done = true, cut = cut)
+        fun fix(turn: Int) = shiroikuma.sosa.process.Fix("0001.jpg", 0, "L", turn = turn)
+        val q = listOf(100, 200, 500, 200, 500, 260, 100, 260)
+        // read as it lies, and shown whole: the shares of the picture
+        kept(0, 1000, 2000, q)
+        var s = shiroikuma.sosa.work.Texts.said(whole, page(null), null, "").single()
+        assertEquals(0.1f, s.quad[0], 1e-3f); assertEquals(0.1f, s.quad[1], 1e-3f); assertEquals(0.5f, s.quad[4], 1e-3f); assertEquals(0.13f, s.quad[5], 1e-3f)
+        // cut: counted from the cut's corner, in the cut's size
+        s = shiroikuma.sosa.work.Texts.said(whole, page(intArrayOf(100, 200, 900, 1200)), null, "").single()
+        assertEquals(0f, s.quad[0], 1e-3f); assertEquals(0f, s.quad[1], 1e-3f); assertEquals(0.5f, s.quad[4], 1e-3f); assertEquals(0.06f, s.quad[5], 1e-3f)
+        // a line the cut leaves out is not there
+        assertTrue(shiroikuma.sosa.work.Texts.said(whole, page(intArrayOf(0, 400, 1000, 2000)), null, "").isEmpty())
+        // read on the picture turned by quarters, the page shown whole and turned the same: the line lies where it was read
+        for (turn in 1..3) {
+            val (tw, th) = if (turn % 2 == 1) 2000 to 1000 else 1000 to 2000
+            kept(turn, tw, th, q)
+            s = shiroikuma.sosa.work.Texts.said(whole, page(null), fix(turn), "").single()
+            for (k in 0 until 4) { assertEquals(q[2 * k] / tw.toFloat(), s.quad[2 * k], 2e-3f); assertEquals(q[2 * k + 1] / th.toFloat(), s.quad[2 * k + 1], 2e-3f) }
+            // with another turn set since, what was read no longer stands
+            assertTrue(shiroikuma.sosa.work.Texts.said(whole, page(null), fix((turn + 1) % 4), "").isEmpty())
+        }
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun theTextFileJoinsLinesIntoParagraphs() {
+        fun line(x0: Float, x1: Float, y: Float, t: String) = shiroikuma.sosa.export.Export.Said(floatArrayOf(x0, y, x1, y, x1, y + 0.02f, x0, y + 0.02f), false, t)
+        val one = listOf(line(0.4f, 0.6f, 0.03f, "A RUNNING HEAD"), line(0.1f, 0.9f, 0.10f, "The first line of a para-"), line(0.1f, 0.9f, 0.13f, "graph goes on here and"),
+            line(0.1f, 0.5f, 0.16f, "ends short."), line(0.14f, 0.9f, 0.19f, "A new one begins inside and runs to the"), line(0.45f, 0.55f, 0.95f, "12"))
+        val two = listOf(line(0.4f, 0.6f, 0.03f, "A RUNNING HEAD"), line(0.1f, 0.9f, 0.10f, "end of the page, and over it."), line(0.47f, 0.53f, 0.95f, "13"))
+        val three = listOf(line(0.4f, 0.6f, 0.03f, "A RUNNING HEAD"), line(0.1f, 0.9f, 0.10f, "More."))
+        assertEquals("The first line of a paragraph goes on here and ends short.\n\nA new one begins inside and runs to the end of the page, and over it. More.\n",
+            shiroikuma.sosa.export.TextFile.book(listOf(one, two, three)))
+        // Japanese columns: no spaces between the lines
+        fun column(x: Float, y0: Float, y1: Float, t: String) = shiroikuma.sosa.export.Export.Said(floatArrayOf(x, y0, x + 0.03f, y0, x + 0.03f, y1, x, y1), true, t)
+        assertEquals("四股は悪霊を払うためであり、立ち合いで手をつく。\n\nまた、相撲は\n", shiroikuma.sosa.export.TextFile.book(listOf(listOf(
+            column(0.8f, 0.1f, 0.9f, "四股は悪霊を払うためであり、"), column(0.75f, 0.1f, 0.6f, "立ち合いで手をつく。"), column(0.7f, 0.14f, 0.9f, "　また、相撲は")))))
+    }
+
+    /** A PDF with text, taken in and written again, is the same file to the last byte — and again after that. */
+    @Test
+    fun aTextLayerTakenInAndWrittenAgainIsTheSame() {
+        val dir = java.nio.file.Files.createTempDirectory("round").toFile()
+        val work = java.io.File(dir, "work").apply { mkdirs() }; val texts = java.io.File(dir, "texts")
+        val w = 1543; val h = 2535; val wide = w * 72.0 / 300; val high = h * 72.0 / 300
+        val bits = G4.encode(ByteArray(w * h) { 255.toByte() }, w, h)
+        val r = java.util.Random(7)
+        // lines as a reading gives them: not quite level, some running down, one reaching beyond the page's edge
+        val said = (0 until 60).map { i ->
+            val down = i % 3 == 0; val x = 0.05f + 0.6f * r.nextFloat(); val y = 0.05f + 0.6f * r.nextFloat(); val t = 0.01f + 0.02f * r.nextFloat(); val l = 0.1f + 0.25f * r.nextFloat(); val s = 0.01f * (r.nextFloat() - 0.5f)
+            val q = if (down) floatArrayOf(x, y, x + t, y, x + t + s, y + l, x + s, y + l) else floatArrayOf(x, y, x + l, y + s, x + l, y + s + t, x, y + t)
+            Export.Said(q, down, if (down) "相撲の歴史は神と深い関わりがある" + i else "Tradition, “invented” — číslo $i")
+        } + Export.Said(floatArrayOf(-0.01f, 0.9f, 0.5f, 0.9f, 0.5f, 0.93f, -0.01f, 0.93f), false, "beyond the edge")
+        fun file(pages: List<List<Export.Said>>): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+            val pdf = Pdf(out, "題", "白い熊", "test", "D:20261220150000", false)
+            for (p in pages) pdf.bilevel(w, h, bits, wide, high, Export.words(p, wide, high))
+            pdf.close()
+        }.toByteArray()
+        /** Taken in as the app does it: the text layer read, given to the page, and said again for the page as it stands. */
+        fun round(bytes: ByteArray): ByteArray {
+            val f = java.io.File(dir, "in.pdf").also { it.writeBytes(bytes) }; val found = shiroikuma.sosa.export.PdfPeek.read(f)
+            assertEquals(2, found.boxes.size); assertEquals(2, found.contents.size)
+            texts.deleteRecursively()
+            val pages = (0 until 2).map { i ->
+                val whole = java.io.File(work, "000${i + 1}_S.bw.png").also { it.writeBytes(ByteArray(3)) }
+                val words = shiroikuma.sosa.export.PdfPeek.words(f, found, i)
+                if (words.isNotEmpty()) shiroikuma.sosa.work.Texts.give(texts, "000${i + 1}_S", Export.said(words, found.boxes[i][0], found.boxes[i][1]), w, h)
+                shiroikuma.sosa.work.Texts.said(whole, shiroikuma.sosa.process.PageRecord("S", intArrayOf(0, 0, w, h), 0.0, done = true, cut = null), null, "")
+            }
+            return file(pages)
+        }
+        val first = file(listOf(said, emptyList()))
+        val second = round(first); val third = round(second)
+        // what the file says of its lines is said again to the letter
+        assertTrue(second.contentEquals(third))
+        assertTrue(first.contentEquals(second))
+        // and the lines are the ones that went in
+        val f = java.io.File(dir, "in.pdf"); val back = shiroikuma.sosa.export.PdfPeek.words(f, shiroikuma.sosa.export.PdfPeek.read(f), 0)
+        assertEquals(said.size, back.size); assertEquals(said[1].text, back[1].text); assertEquals(said[0].text, back[0].text)
+        assertTrue(shiroikuma.sosa.export.PdfPeek.words(f, shiroikuma.sosa.export.PdfPeek.read(f), 1).isEmpty())
+        val again = Export.said(back, wide, high)
+        assertTrue(again[0].upright); assertTrue(!again[1].upright)
+        assertEquals(said[1].quad[6], again[1].quad[6], 2e-4f); assertEquals(said[1].quad[7], again[1].quad[7], 2e-4f)
+    }
+
+    /** A line corrected by hand is what the page says from then on; it can be put back, taken out, and the page read again. */
+    @Test
+    fun aCorrectionByHandIsKeptAndCanBeTakenBack() {
+        val T = shiroikuma.sosa.work.Texts
+        val dir = java.nio.file.Files.createTempDirectory("hand").toFile(); val work = java.io.File(dir, "work").apply { mkdirs() }
+        val whole = java.io.File(work, "0001_L.bw.png").also { it.writeBytes(ByteArray(10)) }
+        fun line(t: String, y: Int) = org.json.JSONObject().put("t", t).put("s", 0.9).put("u", false).put("q", org.json.JSONArray(listOf(100, y, 500, y, 500, y + 60, 100, y + 60)))
+        T.file(whole).writeText(org.json.JSONObject().put("of", T.mark(whole, 0, "")).put("turn", 0).put("width", 1000).put("height", 2000).put("language", "en")
+            .put("lines", org.json.JSONArray().put(line("matehes", 200)).put(line("a speck", 400)).put(line("right", 600))).toString())
+        val page = shiroikuma.sosa.process.PageRecord("L", intArrayOf(0, 0, 1, 1), 0.0, done = true, cut = null)
+        fun said() = T.said(whole, page, null, "").map { it.text }
+        assertEquals(listOf("matehes", "a speck", "right"), said())
+        // corrected and one line taken out: that is the page's text, and the page counts as read whatever is set for it
+        assertTrue(T.correct(whole, listOf("matches", "a speck", "right"), setOf(1)))
+        assertEquals(listOf("matches", "right"), said())
+        assertTrue(T.given(whole).isFile); assertTrue(T.current(whole, 1, "ja"))
+        var l = T.lines(whole)!!.lines
+        assertEquals("matches", l[0].text); assertEquals("matehes", l[0].read); assertTrue(l[1].gone); assertEquals(0.9, l[0].sure, 1e-9)
+        assertEquals(2, T.kept(whole)!!.lines); assertEquals(2, T.kept(whole)!!.hand)
+        // corrected again: what was read is still remembered
+        assertTrue(T.correct(whole, listOf("Matches", "a speck", "right"), setOf(1)))
+        assertEquals("matehes", T.lines(whole)!!.lines[0].read)
+        // everything put back: the page is one that is read again, and nothing is kept as given
+        assertTrue(T.correct(whole, listOf("matehes", "a speck", "right"), emptySet()))
+        assertTrue(!T.given(whole).exists()); assertEquals(listOf("matehes", "a speck", "right"), said())
+        // a text that came with a PDF stays given also with nothing corrected, and is thrown away only on purpose
+        T.give(java.io.File(dir, "texts"), "0001_L", listOf(Export.Said(floatArrayOf(0.1f, 0.1f, 0.5f, 0.1f, 0.5f, 0.13f, 0.1f, 0.13f), false, "came with it")), 1000, 2000)
+        assertEquals(listOf("came with it"), said())
+        assertTrue(T.correct(whole, listOf("came with it!"), emptySet())); assertEquals(listOf("came with it!"), said())
+        assertTrue(T.correct(whole, listOf("came with it"), emptySet())); assertTrue(T.given(whole).isFile); assertEquals(listOf("came with it"), said())
+        T.forget(whole); assertEquals(listOf("matehes", "a speck", "right"), said())
+    }
 }

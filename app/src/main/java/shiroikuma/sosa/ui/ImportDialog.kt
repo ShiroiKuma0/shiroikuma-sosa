@@ -61,6 +61,8 @@ fun ImportDialog() {
                 end.drawn == 0 -> Text(stringResource(R.string.import_result_exact, end.pages), fontWeight = FontWeight.Bold)
                 else -> Text(stringResource(R.string.import_result_drawn, end.pages, end.pages - end.drawn, end.drawn), fontWeight = FontWeight.Bold)
             }
+            // the text that came with the pages is kept, and nothing of it is read again
+            if (!failed && !end.stopped && end.texts > 0) Text(stringResource(R.string.import_result_text, end.texts))
         }
         return
     }

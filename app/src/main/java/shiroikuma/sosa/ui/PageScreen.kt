@@ -31,6 +31,8 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Translate
+import shiroikuma.sosa.work.Texts
 import androidx.compose.material.icons.rounded.Rotate90DegreesCcw
 import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.foundation.layout.width
@@ -39,6 +41,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +128,33 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     var regions by remember(page.key, erasing) { mutableStateOf(page.fix?.erase.orEmpty()) }
     // “Tones”: the same picture again, shown with the look that the scales set.
     var toning by remember(page.key) { mutableStateOf(false) }
+    // The text is corrected on the page itself (白い熊, 2026-12-20): a tap on a line opens it in a box above it — beside it where
+    // the line runs downwards —, a tap elsewhere keeps what the box says. What is open is held apart from the page shown,
+    // so that it is kept also when the page is left.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val tag = Texts.tag(book, page.fix)
+    val placed = remember(whole?.path, whole?.lastModified(), Processor.read, page.fix, p, tag) { if (whole != null && p != null && p.done) Texts.placed(whole, p, page.fix, tag) else emptyList() }
+    var line by remember { mutableStateOf(-1) }
+    var lineOf by remember { mutableStateOf<java.io.File?>(null) }
+    var draft by remember { mutableStateOf("") }
+    var out by remember { mutableStateOf(false) }
+    var was by remember { mutableStateOf("" to false) }
+    fun keep() {
+        val at = line; val of = lineOf; val text = draft.replace("\n", " "); val gone = out
+        line = -1; lineOf = null
+        if (at >= 0 && of != null && (text to gone) != was) scope.launch { withContext(Dispatchers.IO) { Texts.set(of, at, text, gone) }; Processor.texts() }
+    }
+    fun open(l: Texts.Placed) { keep(); line = l.index; lineOf = whole; draft = l.said.text; out = l.gone; was = l.said.text to l.gone }
+    LaunchedEffect(page.key, Full.on) { keep() }
+    var forgetting by remember { mutableStateOf(false) }
+    // “Review the text”: the page over what was read of it. It stays open from page to page.
+    var reviewing by remember { mutableStateOf(false) }
+    // How far the page is moved up while a line is open and the keyboard is out: the page keeps its size (白い熊, 2026-12-20).
+    var lift by remember { mutableStateOf(0f) }
+    var viewHigh by remember { mutableStateOf(0) }
+    val keyboard = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    val boxRoom = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }
+    if (line < 0 && lift != 0f) lift = 0f
     var look by remember(page.key, toning) { mutableStateOf(page.fix ?: Fix(page.shot.shot, page.shot.time, p?.side ?: "")) }
     // the fine turn of the cut by hand, in tenths of a degree, and whether a finger is on its scale
     var tilt by remember(page.key, editing) { mutableStateOf(page.fix?.tilt ?: 0) }
@@ -135,10 +167,10 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     }
     var frame by remember(page.key, editing) { mutableStateOf<IntArray?>(null) }
     // A tool — the cut, the erasing — has the whole screen for its picture, whatever the view was before; it goes back to that.
-    val tool = editing || erasing || toning
+    val tool = editing || erasing || toning || reviewing
     var wasFull by remember { mutableStateOf(false) }
-    fun begin(which: Int) { wasFull = Full.on; Full.on = true; when (which) { 1 -> erasing = true; 2 -> toning = true; else -> editing = true } }
-    fun end() { editing = false; erasing = false; toning = false; Full.on = wasFull }
+    fun begin(which: Int) { wasFull = Full.on; Full.on = true; when (which) { 1 -> erasing = true; 2 -> toning = true; 3 -> reviewing = true; else -> editing = true } }
+    fun end() { keep(); editing = false; erasing = false; toning = false; reviewing = false; Full.on = wasFull }
     // What the page is now: a text page, or a colour page kept in colour or in grey.
     val grey = p?.colour == true && (page.fix?.kind == Fix.GREY || (page.fix?.kind.isNullOrEmpty() && p.grey))
     // The look as the scales stand, on the page's whole picture: made behind the screen, a moment after the last move.
@@ -155,15 +187,33 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     var drawer by remember { mutableStateOf(false) }
     var zoomed by remember(page.key) { mutableStateOf(false) }
     BackHandler(enabled = full) { if (drawer) drawer = false else Full.on = false }
+    BackHandler(enabled = line >= 0) { keep() }
+    if (forgetting && whole != null) shiroikuma.sosa.sk.SkDialog(
+        onDismiss = { forgetting = false }, title = stringResource(R.string.text_read_again_title), icon = Icons.Rounded.RestartAlt, warns = true,
+        buttons = {
+            SkPill(stringResource(R.string.sk_cancel)) { forgetting = false }
+            SkPill(stringResource(R.string.text_read_again), main = true, destructive = true) {
+                forgetting = false; line = -1; lineOf = null
+                scope.launch { withContext(Dispatchers.IO) { Texts.forget(whole) }; Processor.texts(); Processor.opened(context, bookId) }
+            }
+        },
+    ) { Text(stringResource(R.string.text_read_again_ask)) }
     fun set(change: (Fix) -> Fix) {
         val side = p?.side ?: return
         ProjectStore.fix(bookId, page.shot.shot, side, change)
         Processor.fixed(context, bookId)
     }
     val wait = stringResource(R.string.page_cut_wait)
+    // the language of this page's text, and what was read of it
+    var asking by remember { mutableStateOf(false) }
+    val said = remember(page.key, Processor.read, page.fix, book?.language) { Processor.whole(bookId, page)?.let { Texts.kept(it)?.takeIf { _ -> Texts.current(it, page.fix?.turn ?: 0, Texts.tag(book ?: return@let null, page.fix)) } } }
+    if (asking) LanguageDialog(stringResource(R.string.language_title_page), page.fix?.language ?: "", R.string.language_book, stringResource(R.string.language_note_page), { asking = false }) { code ->
+        asking = false; set { it.copy(language = code) }
+    }
     val cutHint = stringResource(R.string.page_cut_hint); val eraseHint = stringResource(R.string.page_erase_hint); val tonesHint = stringResource(R.string.page_tones_hint)
     val view: @Composable (Modifier) -> Unit = { place ->
-        Box(place.background(SkUi.color(SkRole.SHOT_GROUND)), contentAlignment = Alignment.Center) {
+        // while a line is open the picture keeps clear of the keyboard, so that the line and its box stay in sight
+        Box(place.background(SkUi.color(SkRole.SHOT_GROUND)).onSizeChanged { viewHigh = it.height }, contentAlignment = Alignment.Center) {
             val shown = picture; val all = canvas
             when {
                 editing && all != null && p != null -> {
@@ -180,7 +230,29 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                 tool -> Unit
                 file == null -> Text(p?.error?.takeIf { it.isNotEmpty() } ?: page.shot.error.takeIf { it.isNotEmpty() } ?: stringResource(R.string.page_missing),
                     color = SkUi.color(SkRole.TEXT_UNSET), modifier = Modifier.padding(24.dp))
-                shown != null -> Zoomable(shown, 0, file.path, onTap = { Full.on = !Full.on }, onZoomed = { zoomed = it }) { step -> beside(step)?.let(onIndex) }
+                shown != null -> Zoomable(
+                    shown, 0, file.path, onTap = { if (line >= 0) keep() else Full.on = !Full.on }, onZoomed = { zoomed = it }, lift = lift,
+                    // A line is opened only on the whole screen (白い熊, 2026-12-20): beside the grid a tap, wherever it falls, gives the page the whole screen.
+                    onTapAt = if (!Full.on) null else { u, v ->
+                        // the line under the finger: of several, the smallest
+                        val hit = placed.filter { l -> val q = l.said.quad; val xs = listOf(q[0], q[2], q[4], q[6]); val ys = listOf(q[1], q[3], q[5], q[7]); u >= xs.min() - 0.004f && u <= xs.max() + 0.004f && v >= ys.min() - 0.003f && v <= ys.max() + 0.003f }
+                            .minByOrNull { l -> val q = l.said.quad; (maxOf(q[0], q[2], q[4], q[6]) - minOf(q[0], q[2], q[4], q[6])) * (maxOf(q[1], q[3], q[5], q[7]) - minOf(q[1], q[3], q[5], q[7])) }
+                        if (hit != null && hit.index != line) { open(hit); true } else hit != null
+                    },
+                    over = { at ->
+                        LineMarks(placed, at)
+                        placed.firstOrNull { it.index == line && lineOf == whole }?.let { l ->
+                            if (Full.on) {
+                                // out of the keyboard's way: the line, and its box where that stands beside it
+                                val q = l.said.quad; val floor = (viewHigh - keyboard).toFloat()
+                                val top = (0 until 4).minOf { at(q[2 * it], q[2 * it + 1]).y } + lift; val bottom = (0 until 4).maxOf { at(q[2 * it], q[2 * it + 1]).y } + lift
+                                val want = if (keyboard <= 0) 0f else maxOf(0f, (if (l.said.upright) top + boxRoom else bottom + 12f) - floor)
+                                if (want != lift) androidx.compose.runtime.SideEffect { lift = want }
+                                LineBox(l, at, draft, out, { draft = it }, { out = it }, floor = floor) { keep() }
+                            }
+                        }
+                    },
+                ) { step -> keep(); beside(step)?.let(onIndex) }
             }
             if (!tool) FullButton(Modifier.align(Alignment.TopEnd))
             // on the whole screen the page still says which one it is
@@ -197,7 +269,11 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             if (page.fix?.shaped == true && p?.how != shiroikuma.sosa.process.Cut.HAND) append(" · ").append(stringResource(R.string.page_mark_hand))
             if (page.shot.given) append(" · ").append(stringResource(R.string.page_mark_given))
             if (page.out) append(" · ").append(stringResource(R.string.page_mark_out))
-            if (Processor.running == bookId) append(" · ").append(stringResource(R.string.page_working))
+            if (Processor.running == bookId && Processor.step != Processor.READING) append(" · ").append(stringResource(R.string.page_working))
+            // what was read of the page: its language and its lines
+            val tag = book?.let { Texts.tag(it, page.fix) } ?: ""
+            if (tag == Texts.NONE) append(" · ").append(stringResource(R.string.language_none))
+            else if (said != null && said.error.isEmpty()) append(" · ").append(if (said.lines == 0) stringResource(R.string.page_text_none) else stringResource(R.string.page_text, languageName(said.language), said.lines) + (if (said.hand > 0) " · " + stringResource(R.string.page_text_corrected, said.hand) else ""))
         }
         Text(
             stringResource(R.string.page_pane_title, index + 1, pages.size) + " · " + stringResource(R.string.page_info, pageName(page), pageHow(page), shown?.width ?: 0, shown?.height ?: 0) + marks,
@@ -222,6 +298,10 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             if (p.colour) SkPill(stringResource(R.string.page_as_text), icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { set { it.copy(kind = Fix.TEXT, cut = null, whole = false, tilt = 0) } }
             if (!p.colour || !grey) SkPill(stringResource(R.string.page_as_grey), icon = Icons.Rounded.FilterBAndW, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { if (p.colour) it.copy(kind = Fix.GREY) else it.copy(kind = Fix.GREY, cut = null, whole = false, tilt = 0) } }
             if (!p.colour || grey) SkPill(stringResource(R.string.page_as_colour), icon = Icons.Rounded.Palette, iconTint = SkUi.color(SkRole.ICON_SHARE)) { set { if (p.colour) it.copy(kind = Fix.COLOUR) else it.copy(kind = Fix.COLOUR, cut = null, whole = false, tilt = 0) } }
+            if (placed.isNotEmpty()) SkPill(stringResource(R.string.page_text_review), opens = true, icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.PAGE_HAND)) { begin(3) }
+            // a text set by hand, or come with a PDF, can be thrown away for the page to be read anew
+            if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile }) SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true }
+            SkPill(stringResource(R.string.page_language), opens = true, icon = Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { asking = true }
             if (page.out) SkPill(stringResource(R.string.page_take_in), icon = Icons.Rounded.Visibility, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = false) } }
             else SkPill(stringResource(R.string.page_leave_out), icon = Icons.Rounded.VisibilityOff, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = true) } }
             if (page.fix?.shaped == true) SkPill(stringResource(R.string.page_auto), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { it.copy(cut = null, whole = false, kind = "", erase = emptyList(), turn = 0, tilt = 0, dark = 0, bright = 0, contrast = 0, sat = 0, paper = 0) } }
@@ -264,6 +344,17 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         // A tool: the picture as large as the screen lets it be, its buttons below it — or beside it, where the space is wider than high.
         // The cut has the scale of its fine turn under the picture, the tones their scales.
         editing -> ToolSpace(modifier, view, controls) { TiltScale(tilt, Fix.TILT_MOST, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), onHeld = { tilting = it }) { tilt = it } }
+        reviewing -> {
+            val shown = picture
+            if (shown == null) Box(modifier.background(SkUi.color(SkRole.GROUND)))
+            else TextReview(shown, placed.takeIf { lineOf == null || lineOf == whole } ?: emptyList(), modifier, if (lineOf == whole) line else -1, draft, out, { open(it) }, { keep() }, { draft = it }, { out = it }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    SkPill(stringResource(R.string.shot_previous), icon = Icons.AutoMirrored.Rounded.ArrowBack, enabled = beside(-1) != null) { keep(); beside(-1)?.let(onIndex) }
+                    SkPill(stringResource(R.string.page_pane_title, index + 1, pages.size), main = true, icon = Icons.Rounded.Check) { end() }
+                    SkPill(stringResource(R.string.shot_next), icon = Icons.AutoMirrored.Rounded.ArrowForward, enabled = beside(1) != null) { keep(); beside(1)?.let(onIndex) }
+                }
+            }
+        }
         toning -> ToolSpace(modifier, view, controls) { ToneScales(look, text = p?.colour != true, grey = grey) { look = it } }
         tool -> ToolSpace(modifier, view, controls)
         full -> PullUp(drawer, { drawer = it }, modifier, enabled = !zoomed, bottom = { Column(Modifier.fillMaxWidth().background(SkUi.color(SkRole.GROUND))) { commands() } }) { view(Modifier.fillMaxSize()) }

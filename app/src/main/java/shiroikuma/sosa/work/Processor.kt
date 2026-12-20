@@ -37,6 +37,12 @@ class BookPage(val shotNumber: Int, val shot: ShotRecord, val page: PageRecord?,
 object Processor {
     /** The steps of a run, as the book's screen names them. */
     const val FINDING = 1; const val MAKING = 2; const val CUTTING = 3
+    /** The last step: the text of the pages is read. The book is whole by then — it can be looked at, corrected and exported meanwhile. */
+    const val READING = 4
+    /** Rises with every page whose text was read. */
+    var read by mutableStateOf(0); private set
+    /** A page's text was changed by hand: the screens look again. For the main thread. */
+    fun texts() { read++ }
 
     /** The book in work; null while none is. */
     var running by mutableStateOf<String?>(null); private set
@@ -103,6 +109,18 @@ object Processor {
         return found.withIndex().any { (i, r) -> r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
     }
 
+    /** Whether a page of the book has its text still to be read — after a new build that reads another way, or a reading that was interrupted. */
+    fun unread(book: Project): Boolean = pages(book).any { pg -> !pg.out && whole(book.id, pg)?.let { w -> !Texts.current(w, pg.fix?.turn ?: 0, Texts.tag(book, pg.fix)) } == true }
+
+    /** A book was opened: what is left to read of it is read, behind the screen. Not for the main thread's first frame — it looks at files. */
+    fun opened(context: Context, id: String) {
+        val app = context.applicationContext
+        thread(name = "pages-look") {
+            val book = ProjectStore.get(id) ?: return@thread
+            if (running == null && !capturing && !due(book) && unread(book)) post { if (running == null && !capturing) start(app, id, cutOnly = true) }
+        }
+    }
+
     /** A page's whole picture, of which its result is a cut: what the cut by hand is set on. Null where the page was not made, or was made before that picture was kept. */
     fun whole(id: String, page: BookPage): File? {
         val p = page.page?.takeIf { it.done && it.error.isEmpty() } ?: return null
@@ -114,7 +132,7 @@ object Processor {
     fun fixes(book: Project): Map<String, shiroikuma.sosa.process.Fix> = book.fixes.associateBy { shiroikuma.sosa.process.Fix.key(it.shot, it.side) }
 
     /** The book whose corrections changed while a run was in work: it is looked over again when that run ends. */
-    private var again: String? = null
+    @Volatile private var again: String? = null
 
     /**
      * A correction of a page was set or taken back: the page is made or cut anew, behind the screen and without a dialog.
@@ -213,7 +231,7 @@ object Processor {
                 val stopped = stop
                 stopping = false; running = null
                 // a shot that came in as the run ended
-                if (!stopped && error == null && !cutOnly && outcome == null) kick(app, id)
+                if (!stopped && error == null && outcome == null) kick(app, id)
                 // a correction set while the run was in work
                 again?.let { wanted -> again = null; if (!stopped && running == null && !capturing) fixed(app, wanted) }
             }
@@ -237,6 +255,9 @@ object Processor {
      */
     private const val THREADS = 5
 
+    /** The reader of the pages' text, made at the first page that is read and kept: its networks take seconds to load. */
+    private var reader: shiroikuma.sosa.ocr.Reader? = null
+
     private fun pace() {
         runCatching { Process.setThreadPriority(if (capturing || !shiroikuma.sosa.MainActivity.inFront) Process.THREAD_PRIORITY_BACKGROUND else 4) }
     }
@@ -257,7 +278,7 @@ object Processor {
         val began = System.currentTimeMillis()
         var book = ProjectStore.get(id) ?: return
         // With the capture's trace on, every step of a shot's work is timed, and the trace says what the work has to run on.
-        Steps.on = Diag.captureOn && !cutOnly
+        Steps.on = Diag.captureOn
         if (Steps.on) {
             Steps.cpu = { android.os.SystemClock.currentThreadTimeMillis() }
             Steps.core = { runCatching { File("/proc/thread-self/stat").readText().substringAfterLast(')').trim().split(' ')[36].toInt() }.getOrDefault(-1) }
@@ -269,6 +290,63 @@ object Processor {
         fun ordered() = book.shots.mapNotNull { records[it.file] }
         fun save() { val text = RecordsJson.encode(ordered()).toString(); ProjectStore.update(id) { it.copy(pages = text) } }
         fun picture(shot: shiroikuma.sosa.project.Shot) = ProjectStore.original(id, shot)?.let { Pipeline.upright(it, shot.uprightTurn) } ?: error("the shot cannot be read")
+        /**
+         * The text of every page that is not read as it stands. The pages are there and stay as they are: the reading makes room
+         * as soon as something else is asked for — a new shot ([behind] the camera also the camera's closing, after which the cut
+         * comes first), a correction by hand, "Stop". False where it ended for a new shot.
+         */
+        fun reading(behind: Boolean): Boolean {
+            val now = ProjectStore.get(id) ?: return true
+            class Due(val whole: File, val turn: Int, val tag: String)
+            val todo = pages(now).mapNotNull { pg ->
+                if (pg.out) return@mapNotNull null
+                val w = whole(id, pg) ?: return@mapNotNull null
+                val turn = pg.fix?.turn ?: 0; val tag = Texts.tag(now, pg.fix)
+                if (Texts.current(w, turn, tag)) null else Due(w, turn, tag)
+            }
+            if (todo.isEmpty()) return true
+            fun shots(): Boolean = ProjectStore.get(id)?.shots?.any { records[it.file]?.time != it.time } ?: true
+            fun room(): Boolean = stop || again != null || (behind && !capturing) || shots()
+            if (room()) return !shots()
+            fun bytes(name: String) = context.assets.open("ocr/$name").use { it.readBytes() }
+            fun maker(threads: Int = 1, latin: String = "latin.onnx") = shiroikuma.sosa.ocr.Reader({ bytes(it) }, { bytes(it).toString(Charsets.UTF_8) }, threads, latinNet = latin)
+            val plain = reader ?: maker().also { reader = it }
+            val began2 = System.currentTimeMillis()
+            post { step = READING; done = 0; total = todo.size; fraction = 0f }
+            val finished = java.util.concurrent.atomic.AtomicInteger(0)
+            /** One way of reading: its name for the trace, its reader, the pages at a time, and whether its threads take an ordinary place. */
+            class Way(val name: String, val reader: shiroikuma.sosa.ocr.Reader, val atATime: Int, val ordinary: Boolean = false, val own: Boolean = false)
+            // One page at a time: on this phone more of them only share the same core (0.1.0+002: 15 s a page alone, 30 s
+            // each with two, 45 s each with five). With the trace on and enough to read, the run is a measurement: a third
+            // of the pages each a different way.
+            // ONNX Runtime's XNNPACK engine is not among them: 0.1.0+003 fell with a SIGSEGV inside it at the first line.
+            // Five pages at a time at an ordinary priority is the fastest way measured (0.1.0+004: 6.5 s a page of text;
+            // four threads inside one page 12 s, two pages with four threads each 9 s).
+            val ways = listOf(Way("plain", plain, THREADS, ordinary = true))
+            for ((w, way) in ways.withIndex()) {
+                val part = todo.subList(w * todo.size / ways.size, (w + 1) * todo.size / ways.size)
+                val next = java.util.concurrent.atomic.AtomicInteger(0); val t0 = System.currentTimeMillis(); val before = finished.get()
+                fun worker(k: Int) {
+                    while (!room()) {
+                        val at = part.getOrNull(next.getAndIncrement()) ?: return
+                        giveWay()
+                        if (way.ordinary) runCatching { Process.setThreadPriority(0) }
+                        Steps.begin()
+                        val kept = try { Texts.read(way.reader, at.whole, at.turn, at.tag) { shiroikuma.sosa.process.Breath.take(); if (room()) throw Texts.Yield() } } catch (e: Texts.Yield) { return }
+                        Diag.note(context, "pages\ttext\t${at.whole.name}\t${kept.ms} ms\t${kept.language}\t${kept.lines} lines\t${Thread.currentThread().name}\t${way.name}\t${Steps.take()}\t${kept.error}")
+                        val n = finished.incrementAndGet()
+                        post { done = n; fraction = n.toFloat() / todo.size; read++ }
+                    }
+                }
+                val others = (1 until way.atATime).map { k -> thread(name = "pages-${k + 1}") { runCatching { worker(k) } } }
+                runCatching { worker(0) }; others.forEach { it.join() }
+                if (way.own) runCatching { way.reader.close() }
+                Diag.note(context, "pages\ttexts\t${way.name}\t${finished.get() - before} of ${part.size} pages\t${System.currentTimeMillis() - t0} ms\tat a time ${way.atATime}\tcamera open $capturing")
+                if (room()) break
+            }
+            Diag.note(context, "pages\ttexts\tall\t${finished.get()} of ${todo.size} pages\t${System.currentTimeMillis() - began2} ms")
+            return !shots()
+        }
         // Shots may come in while the work runs: it goes round until none is left.
         while (!cutOnly) {
             book = ProjectStore.get(id) ?: return
@@ -306,7 +384,8 @@ object Processor {
             val found = ordered().filter { it.found }
             val (kinds, colourBook) = Pipeline.decide(found, fixes(book))
             val due = found.withIndex().filter { (i, r) -> r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
-            if (fresh.isEmpty() && due.isEmpty()) break
+            // Behind the camera, with every page made, their text is read — until a new shot comes in.
+            if (fresh.isEmpty() && due.isEmpty()) { if (capturing && !reading(true)) continue; break }
             planned = due.size; far(0)
             post { step = MAKING; done = 0; total = due.size }
             // With the camera closed [THREADS] shots are in work at a time; with it open, one.
@@ -364,5 +443,7 @@ object Processor {
         val named = ordered().flatMap { r -> r.pages.map { it.file } }.toSet()
         pages.listFiles()?.forEach { if (it.isFile && it.name !in named) it.delete() }
         Diag.note(context, "pages\tthird\t${System.currentTimeMillis() - t} ms\tall\t${System.currentTimeMillis() - began} ms")
+        // 4. the text of the pages
+        if (!stop) reading(false)
     }
 }

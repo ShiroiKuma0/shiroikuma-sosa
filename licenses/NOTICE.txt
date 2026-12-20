@@ -11,6 +11,10 @@ It is built with these libraries, each under the Apache License, Version 2.0
 - Kotlin standard library and kotlinx.coroutines
 - OpenCV 4.12.0 (org.opencv:opencv), https://opencv.org
 
+ONNX Runtime 1.32.0 (com.microsoft.onnxruntime:onnxruntime-android), Copyright Microsoft
+Corporation, under the MIT License — https://github.com/microsoft/onnxruntime. It runs the
+models that read the text of a page.
+
 From FairScan (https://github.com/pynicolas/FairScan), Copyright 2025-2026 The FairScan
 authors, under the GNU General Public License, version 3 or (at your option) any later
 version — the text is GPL-3.0.txt beside this file:
@@ -26,3 +30,26 @@ version — the text is GPL-3.0.txt beside this file:
 FairScan's segmentation model (https://github.com/pynicolas/fairscan-segmentation-model,
 v1.2.0, GPL-3.0): app/src/main/assets/fairscan-segmentation-model.onnx, exported to ONNX
 by FairScan's own evaluation/models/set_up_onnx.py. It marks what is paper in a picture.
+
+The reading of a page's text (shiroikuma/sosa/ocr, app/src/main/assets/ocr) uses these
+models, unchanged apart from their file names where nothing else is said:
+
+- PaddleOCR (https://github.com/PaddlePaddle/PaddleOCR), Copyright PaddlePaddle Authors,
+  Apache License, Version 2.0: the PP-OCRv6 small text detector (lines.onnx), the PP-OCRv6
+  small recogniser with its list of characters (latin.onnx, latin.txt) — the recogniser
+  with the weights and results of its convolutions brought to 8 bit by ONNX Runtime's
+  quantisation tool, calibrated on lines of our own test pages — and the PP-OCRv5
+  East Slavic recogniser with its list (eslav.onnx, eslav.txt).
+- NDLOCR-Lite (https://github.com/ndl-lab/ndlocr-lite), by the National Diet Library of
+  Japan, under the Creative Commons Attribution 4.0 International licence (CC BY 4.0,
+  https://creativecommons.org/licenses/by/4.0/): its three PARSeq recognisers for lines of
+  up to 30, 50 and 100 characters (japanese30.onnx, japanese50.onnx, japanese100.onnx) and
+  their list of characters (japanese.txt). Its layout model is not used.
+
+The way the lines are found in the detector's map, and the way a line is cut out and handed
+to a recogniser, are written after PaddleOCR's and NDLOCR-Lite's own code.
+
+shiroikuma/sosa/export/Pdf.kt carries the "GlyphLessFont" of Tesseract OCR
+(https://github.com/tesseract-ocr/tesseract, tessdata/pdf.ttf), Apache License, Version 2.0:
+a font of 572 bytes without shapes, by which text is laid over a page's picture in a PDF
+without being drawn.
