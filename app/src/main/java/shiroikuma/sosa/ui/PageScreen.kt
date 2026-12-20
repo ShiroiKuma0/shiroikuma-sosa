@@ -140,7 +140,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     var out by remember { mutableStateOf(false) }
     var was by remember { mutableStateOf("" to false) }
     fun keep() {
-        val at = line; val of = lineOf; val text = draft.replace("\n", " "); val gone = out
+        val at = line; val of = lineOf; val gone = out; val text = draft.replace("\n", " ").let { if (gone && it.isBlank()) was?.first ?: it else it }
         line = -1; lineOf = null
         if (at >= 0 && of != null && (text to gone) != was) scope.launch { withContext(Dispatchers.IO) { Texts.set(of, at, text, gone) }; Processor.texts() }
     }

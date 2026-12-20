@@ -17,6 +17,24 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +73,8 @@ import shiroikuma.sosa.work.Texts
  * length. The two are one sheet seen twice: a finger on either moves and enlarges both, so the same lines always stand
  * over each other. The bar between them is carried up and down. A page of lines that run downwards has the two side by
  * side instead, the text on the left, and begins at its right edge. Nothing opens the keyboard until a line is tapped;
- * then the line is corrected in its box ([LineBox]), and the sheet moves so that the line stays in sight — it is never
+ * then the line is corrected where it stands in the text, as a field of its own — no box over it; emptied, the line is
+ * taken out —, and the sheet moves so that the line stays in sight — it is never
  * made smaller for the keyboard.
  *
  * [open] is the place of the line being corrected (as [Texts.Placed.index] counts), below 0 for none; [onOpen] and
@@ -102,12 +121,28 @@ fun TextReview(
                 off = held((off - centre) * (next / zoom) + centre + pan, next); zoom = next
             }
         }
-        .pointerInput(Unit) { detectTapGestures { p -> val l = hitNow(p); if (l != null && l.index != openNow) opened(l) else if (l == null && openNow >= 0) keep() } }
+        .pointerInput(Unit) { detectTapGestures { if (openNow >= 0) keep() } }
     val chosen = lines.firstOrNull { it.index == open }
+    // Every line in sight is a place of its own that takes the tap, laid where the line is drawn: what is tapped is what
+    // opens. Told from the tap's place on the half instead, a tap on the first line opened the second (0.5.0+003).
+    val places: @Composable () -> Unit = {
+        val density = androidx.compose.ui.platform.LocalDensity.current; val highest = maxOf(upper.height, lower.height); val widest = maxOf(upper.width, lower.width)
+        for (l in lines) {
+            if (l.index == open) continue
+            val q = l.said.quad
+            val left = minOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; val right = maxOf(q[0], q[2], q[4], q[6]) * pw * s + off.x
+            val top = minOf(q[1], q[3], q[5], q[7]) * ph * s + off.y; val bottom = maxOf(q[1], q[3], q[5], q[7]) * ph * s + off.y
+            if (bottom < 0 || top > highest || right < 0 || left > widest || right <= left || bottom <= top) continue
+            androidx.compose.runtime.key(l.index) {
+                Box(Modifier.offset { IntOffset(left.toInt(), top.toInt()) }.size(with(density) { (right - left).toDp() }, with(density) { (bottom - top).toDp() })
+                    .pointerInput(l.index) { detectTapGestures { lines.firstOrNull { it.index == l.index }?.let { opened(it) } } })
+            }
+        }
+    }
     // read from the right: the sheet begins at its right edge
     LaunchedEffect(across, base > 0f, narrow) { if (across && base > 0f && zoom == 1f && open < 0) off = Offset(minOf(0f, narrow - pw * base), 0f) }
     // The line being corrected stays in sight below, with room for its box over it; the sheet moves, its size stays.
-    val room = with(androidx.compose.ui.platform.LocalDensity.current) { 132.dp.toPx() }
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
     LaunchedEffect(open, lower.height, s) {
         val l = chosen ?: return@LaunchedEffect
         if (lower.height <= 0) return@LaunchedEffect
@@ -118,7 +153,7 @@ fun TextReview(
         else { if (bottom > floor) move = floor - bottom; if (top + move < minOf(room, floor - (bottom - top))) move = minOf(room, floor - (bottom - top)) - top }
         // beside each other, the line also comes to the left edge of the text, so that its box has room to its right
         var along = 0f
-        if (across && lower.width > 0) { val left = minOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; val right = maxOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; if (left < 8f || right > lower.width * 0.45f) along = 8f - left }
+        if (across && lower.width > 0) { val left = minOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; val right = maxOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; if (left < 8f) along = 8f - left else if (right > lower.width - 8f) along = lower.width - 8f - right }
         if (move != 0f || along != 0f) off = Offset(off.x + along, off.y + move)
     }
     val ground = SkUi.color(SkRole.GROUND); val ink = SkUi.color(SkRole.FIELD_TEXT); val faint = SkUi.color(SkRole.TEXT_NOTE); val accent = SkUi.color(SkRole.ACCENT)
@@ -133,6 +168,7 @@ fun TextReview(
                 chosen?.let { l -> val q = l.said.quad; val a = at(minOf(q[0], q[2], q[4], q[6]), minOf(q[1], q[3], q[5], q[7])); val b = at(maxOf(q[0], q[2], q[4], q[6]), maxOf(q[1], q[3], q[5], q[7])); drawRect(frame, a, Size(b.x - a.x, b.y - a.y), style = Stroke(2.dp.toPx())) }
             }
             LineMarks(lines, at)
+            places()
         }
     }
     // what was read of it, laid out as the page is
@@ -143,7 +179,7 @@ fun TextReview(
                     val q = l.said.quad
                     val left = minOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; val right = maxOf(q[0], q[2], q[4], q[6]) * pw * s + off.x
                     val top = minOf(q[1], q[3], q[5], q[7]) * ph * s + off.y; val bottom = maxOf(q[1], q[3], q[5], q[7]) * ph * s + off.y
-                    if (bottom < 0 || top > size.height || right < 0 || left > size.width || l.said.text.isEmpty()) continue
+                    if (bottom < 0 || top > size.height || right < 0 || left > size.width || l.said.text.isEmpty() || l.index == open) continue
                     val colour = if (l.gone) faint else ink; val struck = if (l.gone) TextDecoration.LineThrough else null
                     val mark = when { l.gone || l.said.text != l.read -> hand; l.sure < Texts.DOUBT -> doubt; else -> null }
                     if (l.said.upright) {
@@ -162,7 +198,51 @@ fun TextReview(
                     }
                 }
             }
-            chosen?.let { l -> LineBox(l, at, draft, out, onDraft, onOut) { onKeep() } }
+            places()
+            // The open line is corrected where it stands, in the text itself (白い熊, 2026-12-20: no box over it here): the
+            // line becomes a field of its own size at its own place. A line emptied is a line taken out.
+            chosen?.let { l ->
+                val q = l.said.quad; val density = androidx.compose.ui.platform.LocalDensity.current
+                val left = minOf(q[0], q[2], q[4], q[6]) * pw * s + off.x; val right = maxOf(q[0], q[2], q[4], q[6]) * pw * s + off.x
+                val top = minOf(q[1], q[3], q[5], q[7]) * ph * s + off.y; val bottom = maxOf(q[1], q[3], q[5], q[7]) * ph * s + off.y
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(l.index) { runCatching { focus.requestFocus() } }
+                val change: (String) -> Unit = { t -> val text = t.replace("\n", ""); onDraft(text); onOut(text.isBlank()) }
+                val edge = with(density) { 3.dp.toPx() }
+                // The arrows lead from line to line: up and down where the lines run along; left to the next column and right to
+                // the one before where they run downwards. What the line says is kept on the way.
+                val place = lines.indexOf(l)
+                fun step(by: Int): Boolean { val next = lines.getOrNull(place + by) ?: return true; onOpen(next); return true }
+                val arrows = Modifier.onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) when (e.key) { Key.DirectionUp, Key.DirectionDown -> !l.said.upright; Key.DirectionLeft, Key.DirectionRight -> false; else -> false }
+                    else if (!l.said.upright) when (e.key) { Key.DirectionUp -> step(-1); Key.DirectionDown -> step(1); else -> false }
+                    else when (e.key) { Key.DirectionLeft -> step(1); Key.DirectionRight -> step(-1); else -> false }
+                }
+                if (l.said.upright) {
+                    // downwards: a field one letter wide, in which every letter takes a row of its own
+                    val letters = maxOf(1, l.said.text.length); val each = (bottom - top) / letters; val letter = minOf((right - left) * 0.72f, each * 0.95f).coerceAtLeast(3f)
+                    BasicTextField(
+                        draft, change,
+                        Modifier.offset { IntOffset((left - edge).toInt(), (top - edge).toInt()) }.width(with(density) { (right - left + 2 * edge).toDp() })
+                            .background(ground).border(1.25.dp, frame).padding(with(density) { edge.toDp() }).focusRequester(focus).then(arrows),
+                        textStyle = TextStyle(color = ink, fontSize = with(density) { letter.toSp() }, lineHeight = with(density) { each.toSp() }, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+                        cursorBrush = SolidColor(SkUi.color(SkRole.FIELD_CURSOR)),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onKeep() }),
+                    )
+                } else {
+                    val letter = ((bottom - top) * 0.6f).coerceAtLeast(with(density) { 12.sp.toPx() })
+                    val x = left.coerceIn(0f, maxOf(0f, lower.width - (right - left) - 2 * edge))
+                    BasicTextField(
+                        draft, change,
+                        Modifier.offset { IntOffset((x - edge).toInt(), (top - edge).toInt()) }
+                            .widthIn(min = with(density) { (right - left + 2 * edge).toDp() }, max = with(density) { maxOf(right - left + 2 * edge, lower.width - x + edge).toDp() })
+                            .background(ground).border(1.25.dp, frame).padding(with(density) { edge.toDp() }).focusRequester(focus).then(arrows),
+                        textStyle = TextStyle(color = ink, fontSize = with(density) { letter.toSp() }), singleLine = true,
+                        cursorBrush = SolidColor(SkUi.color(SkRole.FIELD_CURSOR)),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onKeep() }),
+                    )
+                }
+            }
         }
     }
     BoxWithConstraints(modifier.background(ground).statusBarsPadding().navigationBarsPadding().imePadding()) {

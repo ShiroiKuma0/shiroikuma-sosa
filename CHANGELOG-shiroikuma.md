@@ -1,5 +1,23 @@
 # 白い熊 走査 — changelog
 
+## Unreleased
+
+### 白い熊 走査
+
+- 0.5.0+004: **in “Review the text” what is tapped is what opens.** In 0.5.0+003 a tap on the first line still opened
+  the second (白い熊, 2026-12-20). Every line in sight is now a place of its own that takes the tap, laid exactly where
+  the line is drawn, in both halves; the line is no longer worked out from where on the half the tap fell.
+- 0.5.0+003 (not seen on the device before the build):
+  - **A tap opens the line it fell on.** In 0.5.0+002 a tap on the first line opened the third (白い熊, 2026-12-20): the
+    window had no rule for the keyboard, so the system pushed the whole screen up by itself, over the app's own making
+    room, and the taps fell two lines off. The window is now resized for the keyboard (`adjustResize`) and nothing else.
+  - **The arrows lead from line to line** in “Review the text”: up and down where the lines run along; left to the next
+    column and right to the one before where they run downwards. What the line says is kept on the way.
+- 0.5.0+002: in “Review the text” a line is corrected where it stands in the text (白い熊, 2026-12-20: “we should edit
+  directly in the bottom window”): the tapped line becomes a field at its own place and size, without the box and its
+  pills. A tap elsewhere or the keyboard's own end keeps it; a line emptied is taken out. On the whole screen the box
+  over the line stays.
+
 ## 0.5.0+001 — 2026-12-20
 
 ### 白い熊 走査

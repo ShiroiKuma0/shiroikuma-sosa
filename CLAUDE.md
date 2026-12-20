@@ -354,7 +354,11 @@ In the user-visible text a scan project is a “book” (本).
   +001 and +002 padded the view by the keyboard, which refitted the page. `ui/TextReview` (“Review the text”) shows
   the page over its text laid out as the page is, one sheet under one zoom and one place for both halves, the bar
   between them carried by hand (`review_split` in the app's preferences). A page of lines that run downwards has
-  the halves side by side, text on the left (`across`, `review_split_across`). The red mark
+  the halves side by side, text on the left (`across`, `review_split_across`). In the review a line is corrected where it stands in the
+  text, as a field at its own place — never the box of the whole screen; emptied, the line is taken out; the arrow keys lead to the
+  line before and after. Every line in sight there is a place of its own that takes the tap (`places`) — worked out
+  from the tap's place on the half, a tap opened a line one or two below (0.5.0+002, +003; the cause was not found). **The window is `adjustResize`**: without a rule the system pushed the whole screen up over the
+  app's own room for the keyboard, and taps fell two lines off (0.5.0+002). The red mark
   (`Texts.DOUBT`, the reader's own sureness under 0.97) is a weak guide: the reader is sure of most of its mistakes.
 - **The Latin recogniser is PP-OCRv6 small with its convolutions in 8 bit** (`assets/ocr/latin.onnx`, 13 MB; made by
   `.scratch/ocr/light.py` and the lines after it in the plan: opset 13, `quantize_static`, QDQ, per channel, `Conv`
