@@ -6,9 +6,9 @@
 
 **A fast book scanner for Android, in black and yellow: click, click, click — two facing pages per shot, and a PDF at the end.**
 
-The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut.
+The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.0.0+033`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.5.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -47,7 +47,21 @@ with it.
 - **A PDF taken in as a book.** A book scanned in part need not be scanned again: import the
   PDF — from the app, by sharing or by opening it —, add shots, export it again. The pages come
   in as the very pictures they are in the file, so a round of export and import loses nothing.
-- **Nothing leaves the phone.** The app has no network permission.
+- **The text is read on the phone.** Behind the making of the pages their text is read, by
+  models the app carries: Latin script (English, Czech, German and more), Cyrillic, and
+  Japanese, vertical too. A page says itself which script it is; a tag on a book or a page
+  corrects it.
+- **A PDF that can be searched.** The text lies over each page of the PDF, not drawn, where
+  its print is; it can also be written as a text file beside it, in paragraphs.
+- **A round of export and import loses nothing — the text neither.** A PDF of this app's
+  making comes back in with its text, and written again it is the same file.
+- **Corrections on the page itself.** Tap a line on the page and correct it in a box right
+  there; a tap elsewhere keeps it. “Review the text” puts the page and its text side by side,
+  one sheet under one zoom, with a bar between them to carry — above and below for lines that
+  run along, left and right for Japanese that runs downwards.
+- **The camera tells what went wrong.** A blurred shot and a burnt-out one both vibrate twice
+  and are taken again with the next press.
+- **Nothing leaves the phone.** The app has no network permission; the models are inside it.
 - **Black and yellow, and every colour and measure adjustable** on the app's UI page. English
   and Japanese.
 
@@ -56,7 +70,9 @@ with it.
 ## Built with
 
 [FairScan](https://github.com/pynicolas/FairScan)'s image processing and segmentation model
-(GPL-3.0-or-later), [OpenCV](https://opencv.org), AndroidX CameraX and Jetpack Compose — the
+(GPL-3.0-or-later), [OpenCV](https://opencv.org), [ONNX Runtime](https://github.com/microsoft/onnxruntime), the text models of
+[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR) and of the National Diet Library's
+[NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite), AndroidX CameraX and Jetpack Compose — the
 details are in [`licenses/NOTICE.txt`](licenses/NOTICE.txt). The app is under the GNU General
 Public License, version 3 or later.
 
