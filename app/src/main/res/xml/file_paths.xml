@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What may be handed to another app: the recorded diagnostics, when they are shared from the UI page. -->
+<paths>
+    <external-files-path name="diag" path="diag/" />
+</paths>

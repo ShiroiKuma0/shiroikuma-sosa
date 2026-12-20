@@ -1,0 +1,225 @@
+package shiroikuma.sosa
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import shiroikuma.sosa.export.Export
+import shiroikuma.sosa.export.G4
+import shiroikuma.sosa.export.Pdf
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+
+class ExportTest {
+    /** A picture with every kind of run in it: short ones, runs past 64, 1792 and 2560 points, a line all ink, a line all paper. */
+    private fun picture(w: Int, h: Int) = ByteArray(w * h) { i ->
+        val x = i % w; val y = i / w
+        val ink = when {
+            y in 60..69 -> x < 2700
+            y in 70..79 -> x >= 2600
+            y == 50 -> true
+            y == 51 -> false
+            else -> ((x * 7 + y * 13) % 97 < 40) != ((x / 700) % 2 == 1 && y % 5 < 3)
+        }
+        if (ink) 0 else 255.toByte()
+    }
+
+    /**
+     * The fax code of the picture above is the one that poppler read back point for point on 2026-12-20 (`pdfimages`, and
+     * MuPDF for the pages of the test books). A change to the tables or to the way a line is told fails here.
+     */
+    @Test fun theFaxCodeOfAPictureIsTheOneTwoReadersTookBack() {
+        val code = G4.encode(picture(3000, 120), 3000, 120)
+        assertEquals(30482, code.size)
+        assertEquals("4f3de68fe49b44aade3d7a07f0c3f82d00c71902a4238a88ab713f623e512c21", MessageDigest.getInstance("SHA-256").digest(code).joinToString("") { "%02x".format(it) })
+    }
+
+    /** What is written as fax is read back point for point: the test picture with every kind of run, and pictures of chance. */
+    @Test fun theFaxCodeIsReadBack() {
+        val a = picture(3000, 120); assertArrayEquals(a, G4.decode(G4.encode(a, 3000, 120), 3000, 120))
+        val chance = java.util.Random(7)
+        for ((w, h) in listOf(1 to 1, 7 to 5, 64 to 64, 513 to 40, 2600 to 9, 9000 to 3)) for (dense in listOf(0.5, 0.05, 0.995)) {
+            val p = ByteArray(w * h); var ink = false
+            for (i in p.indices) { if (chance.nextDouble() > dense || i % w == 0 && chance.nextBoolean()) ink = !ink; p[i] = if (ink) 0 else 255.toByte() }
+            // every third line is the line above it, moved by one point: the way print goes on from line to line
+            for (y in 1 until h) if (y % 3 == 0) for (x in w - 1 downTo 0) p[y * w + x] = if (x == 0) 255.toByte() else p[(y - 1) * w + x - 1]
+            assertArrayEquals("$w x $h at $dense", p, G4.decode(G4.encode(p, w, h), w, h))
+        }
+        val white = ByteArray(100 * 40) { 255.toByte() }; assertArrayEquals(white, G4.decode(G4.encode(white, 100, 40), 100, 40))
+        val black = ByteArray(100 * 40); assertArrayEquals(black, G4.decode(G4.encode(black, 100, 40), 100, 40))
+        // what is no fax picture, or breaks off, is told as such
+        assertNull(G4.decode(byteArrayOf(0, 0, 0, 0), 100, 40))
+        assertNull(G4.decode(G4.encode(a, 3000, 120).copyOf(2000), 3000, 120))
+    }
+
+    @Test fun aPictureOfOnePointAndOneOfNoInkAreWritten() {
+        assertTrue(G4.encode(byteArrayOf(0), 1, 1).isNotEmpty())
+        // a white page: every line is the line above it, one bit each, then the end
+        assertEquals((40 + 24 + 7) / 8, G4.encode(ByteArray(100 * 40) { 255.toByte() }, 100, 40).size)
+    }
+
+    private fun find(hay: ByteArray, needle: String, from: Int = 0): Int {
+        val n = needle.toByteArray(Charsets.ISO_8859_1)
+        outer@ for (i in from..hay.size - n.size) { for (j in n.indices) if (hay[i + j] != n[j]) continue@outer; return i }
+        return -1
+    }
+
+    /** The file is read back the way a reader does it: from its end to the list of its parts, and from there to every part. */
+    @Test fun thePdfIsReadBackFromItsEnd() {
+        val out = ByteArrayOutputStream()
+        val pdf = Pdf(out, "相撲の本", "白い熊", "test", "D:20261220150000+01'00'", rightToLeft = true)
+        val fax = G4.encode(picture(300, 20), 300, 20)
+        val jpeg = ByteArray(1000) { (it * 31).toByte() }      // any bytes: the writer does not look into a JPEG
+        pdf.bilevel(300, 20, fax, 72.0, 4.8)
+        pdf.jpeg(640, 480, false, jpeg, 153.6, 115.2)
+        pdf.jpeg(640, 480, true, jpeg, 153.6, 115.2)
+        assertEquals(3, pdf.count)
+        val size = pdf.close(); val file = out.toByteArray()
+        assertEquals(size, file.size.toLong())
+        val text = String(file, Charsets.ISO_8859_1)
+        assertTrue(text.startsWith("%PDF-1.4\n")); assertTrue(text.endsWith("%%EOF\n"))
+
+        val list = text.substringAfterLast("startxref\n").substringBefore("\n").toInt()
+        assertTrue(text.startsWith("xref\n", list))
+        val lines = text.substring(list).lines()
+        val count = lines[1].removePrefix("0 ").toInt()
+        assertEquals(3 + 3 * 3 + 1, count)                      // catalogue, list of pages, description; picture, drawing and page thrice; the free one
+        assertEquals("0000000000 65535 f ", lines[2])
+        val begins = (1 until count).map { lines[2 + it].also { l -> assertEquals(20, l.length + 1); assertTrue(l.endsWith(" 00000 n ")) }.take(10).toInt() }
+        for ((i, b) in begins.withIndex()) assertTrue("part ${i + 1} begins where the list says", text.startsWith("${i + 1} 0 obj\n", b))
+        assertTrue(text.contains("/Size $count /Root 1 0 R /Info 3 0 R"))
+
+        fun part(n: Int) = text.substring(begins[n - 1]).substringBefore("endobj")
+        assertTrue(part(1).contains("/Type /Catalog") && part(1).contains("/Direction /R2L"))
+        assertTrue(part(2).contains("/Count 3"))
+        val kids = Regex("(\\d+) 0 R").findAll(part(2).substringAfter("/Kids")).map { it.groupValues[1].toInt() }.toList()
+        assertEquals(3, kids.size)
+        // the title in UTF-16 behind its mark
+        val title = Regex("/Title <FEFF([0-9A-F]+)>").find(part(3))!!.groupValues[1].chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        assertEquals("相撲の本", String(title, Charsets.UTF_16BE))
+        assertTrue(part(3).contains("/Author <FEFF") && part(3).contains("/CreationDate (D:20261220150000+01'00')"))
+
+        // each page names its picture, and the picture's bytes lie whole behind its head
+        val shapes = kids.map { k ->
+            val page = part(k); assertTrue(page.contains("/Type /Page /Parent 2 0 R"))
+            val im = Regex("/Im0 (\\d+) 0 R").find(page)!!.groupValues[1].toInt()
+            val at = begins[im - 1]; val head = text.substring(at, text.indexOf("stream\n", at))
+            val length = Regex("/Length (\\d+)").find(head)!!.groupValues[1].toInt()
+            val from = find(file, "stream\n", at) + 7
+            assertEquals("\nendstream", String(file, from + length, 10, Charsets.ISO_8859_1))
+            Triple(head, from, length)
+        }
+        assertTrue(shapes[0].first.contains("/CCITTFaxDecode") && shapes[0].first.contains("/K -1 /Columns 300 /Rows 20") && shapes[0].first.contains("/BitsPerComponent 1"))
+        assertArrayEquals(fax, file.copyOfRange(shapes[0].second, shapes[0].second + shapes[0].third))
+        assertTrue(shapes[1].first.contains("/DCTDecode") && shapes[1].first.contains("/DeviceRGB") && shapes[1].first.contains("/Width 640 /Height 480"))
+        assertTrue(shapes[2].first.contains("/DeviceGray"))
+        assertArrayEquals(jpeg, file.copyOfRange(shapes[1].second, shapes[1].second + shapes[1].third))
+        assertTrue(part(kids[0]).contains("/MediaBox [0 0 72.00 4.80]"))
+    }
+
+    @Test fun aBookWithoutAnAuthorHasNoneAndIsReadFromTheLeft() {
+        val out = ByteArrayOutputStream(); val pdf = Pdf(out, "A", " ", "test", "D:20261220150000")
+        pdf.jpeg(1, 1, true, byteArrayOf(1), 1.0, 1.0); pdf.close()
+        val text = String(out.toByteArray(), Charsets.ISO_8859_1)
+        assertTrue(!text.contains("/Author") && !text.contains("/Direction"))
+    }
+
+    @Test fun theShapeOfAJpegIsReadFromItsHead() {
+        fun head(frame: Int, w: Int, h: Int, colours: Int) = byteArrayOf(
+            0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 4, 1, 2,
+            0xFF.toByte(), frame.toByte(), 0, 11, 8, (h shr 8).toByte(), h.toByte(), (w shr 8).toByte(), w.toByte(), colours.toByte(), 0, 0, 0, 0, 0, 0,
+        )
+        assertArrayEquals(intArrayOf(1700, 2600, 3), Export.jpegShape(head(0xC0, 1700, 2600, 3)))
+        assertArrayEquals(intArrayOf(640, 480, 1), Export.jpegShape(head(0xC2, 640, 480, 1)))
+        assertNull(Export.jpegShape(head(0xC3, 640, 480, 3)))       // a kind of JPEG no PDF reader takes
+        assertNull(Export.jpegShape(byteArrayOf(1, 2, 3, 4)))
+    }
+
+    @Test fun aBookKeepsItsAuthorAndItsQuality() {
+        val book = shiroikuma.sosa.project.Project("p", "相撲の本", 0, author = "白い熊", quality = 2)
+        val back = shiroikuma.sosa.project.ProjectJson.decode("p", shiroikuma.sosa.project.ProjectJson.encode(book))!!
+        assertEquals("白い熊", back.author); assertEquals(2, back.quality)
+        // a book of before the export has no author and the usual quality
+        val old = shiroikuma.sosa.project.ProjectJson.decode("p", """{"version":2,"name":"p","created":0}""")!!
+        assertEquals("", old.author); assertEquals(Export.USUAL, old.quality)
+    }
+
+    /** The light look into a PDF finds the pictures and the pages of a file of the app's own writer, and its title. */
+    @Test fun aLookIntoAPdfFindsItsPicturesAndItsPages() {
+        val file = java.io.File.createTempFile("peek", ".pdf")
+        try {
+            // a JPEG's head and some bytes — among them what looks like the beginning of a part of the file, which must not be taken for one
+            val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + "\n7 0 obj\n<< /Subtype /Image /Width 9 /Height 9 >>\n".toByteArray() + ByteArray(500) { (it * 7).toByte() }
+            file.outputStream().use { out ->
+                val pdf = Pdf(out, "相撲の本 (第一巻)", "白い熊", "test", "D:20261220150000")
+                pdf.jpeg(640, 480, false, jpeg, 153.6, 115.2)
+                pdf.bilevel(300, 20, G4.encode(picture(300, 20), 300, 20), 72.0, 4.8)
+                pdf.jpeg(1700, 2600, true, jpeg, 408.0, 624.0)
+                pdf.close()
+            }
+            val found = shiroikuma.sosa.export.PdfPeek.read(file)
+            assertEquals(listOf(640 to 480, 300 to 20, 1700 to 2600), found.images.map { it.width to it.height })
+            assertEquals(listOf(true, false, true), found.images.map { it.jpeg })
+            assertEquals(listOf(false, true, false), found.images.map { it.fax })
+            assertArrayEquals(jpeg, shiroikuma.sosa.export.PdfPeek.bytes(file, found.images[0]))
+            assertArrayEquals(jpeg, shiroikuma.sosa.export.PdfPeek.bytes(file, found.images[2]))
+            assertArrayEquals(picture(300, 20), G4.decode(shiroikuma.sosa.export.PdfPeek.bytes(file, found.images[1])!!, 300, 20))
+            assertEquals(listOf(153.6 to 115.2, 72.0 to 4.8, 408.0 to 624.0), found.boxes.map { it[0] to it[1] })
+            assertEquals("相撲の本 (第一巻)", found.title); assertEquals("白い熊", found.author)
+        } finally { file.delete() }
+    }
+
+    /** A title in brackets, with brackets and marks of its own in it, and a picture that only says how see-through another is. */
+    @Test fun aLookIntoAPdfOfAnotherWriter() {
+        val file = java.io.File.createTempFile("peek", ".pdf")
+        try {
+            file.writeText("%PDF-1.7\n1 0 obj\n<< /Title (A \\(small\\) book >> of (mine)) /Author <FEFF767D3044718A> /Producer (x) >>\nendobj\n" +
+                "2 0 obj\n<< /Type /XObject /Subtype /Image /Width 100 /Height 200 /SMask 3 0 R /Filter /FlateDecode /Length 4 >>\nstream\nabcd\nendstream\nendobj\n" +
+                "3 0 obj\n<</Type/XObject/Subtype/Image/Width 100/Height 200/Filter/FlateDecode/Length 5 0 R>>\nstream\nabcd\nendstream\nendobj\n" +
+                "4 0 obj\n<</Type/Pages/Kids[6 0 R]/Count 1/MediaBox[0 0 10 10]>>\nendobj\n5 0 obj\n4\nendobj\n" +
+                "6 0 obj\n<</Type/Page/Parent 4 0 R/MediaBox[ 10 20 110.5 220 ]>>\nendobj\n", Charsets.ISO_8859_1)
+            val found = shiroikuma.sosa.export.PdfPeek.read(file)
+            assertEquals(listOf(2), found.images.map { it.number }); assertEquals(false, found.images[0].jpeg)
+            assertEquals(1, found.boxes.size); assertEquals(100.5, found.boxes[0][0], 1e-9); assertEquals(200.0, found.boxes[0][1], 1e-9)
+            assertEquals("A (small) book >> of (mine)", found.title); assertEquals("白い熊", found.author)
+        } finally { file.delete() }
+    }
+
+    /** A page that came as it is keeps that through the book's file, and has no say in what kind of book it is. */
+    @Test fun aGivenPageIsKeptAndDecidesNothingForTheBook() {
+        val shot = shiroikuma.sosa.project.Shot("0001.png", 0, 0, 5, shiroikuma.sosa.project.FocusMode.CONTINUOUS, edge = -2.0, given = true)
+        val book = shiroikuma.sosa.project.Project("p", "p", 0, shots = listOf(shot, shot.copy(file = "0002.jpg", given = false)))
+        val back = shiroikuma.sosa.project.ProjectJson.decode("p", shiroikuma.sosa.project.ProjectJson.encode(book))!!
+        assertEquals(listOf(true, false), back.shots.map { it.given })
+        val quad = doubleArrayOf(0.0, 0.0, 9.0, 0.0, 9.0, 9.0, 0.0, 9.0)
+        fun rec(name: String, given: Boolean, vararg shares: Double) = shiroikuma.sosa.process.ShotRecord(name, 5, true, quad, given = given,
+            pages = shares.mapIndexed { i, s -> shiroikuma.sosa.process.PageRecord(if (shares.size == 1) "S" else if (i == 0) "L" else "R", intArrayOf(0, 0, 9, 9), s) })
+        val records = listOf(rec("1", true, shiroikuma.sosa.process.Given.COLOUR), rec("2", true, shiroikuma.sosa.process.Given.TEXT), rec("3", true, shiroikuma.sosa.process.Given.GREY), rec("4", false, 0.0, 0.001), rec("5", true, shiroikuma.sosa.process.Given.COLOUR))
+        assertEquals(listOf(true, true, true, false, true), shiroikuma.sosa.process.RecordsJson.decode(shiroikuma.sosa.process.RecordsJson.encode(records)).map { it.given })
+        val (kinds, colourBook) = shiroikuma.sosa.process.Pipeline.decide(records)
+        assertEquals(listOf(listOf(true), listOf(false), listOf(true), listOf(false, false), listOf(true)), kinds)
+        assertEquals(false, colourBook)
+        // a kind set by hand stands for a given page too
+        val by = mapOf(shiroikuma.sosa.process.Fix.key("2", "S") to shiroikuma.sosa.process.Fix("2", 5, "S", kind = shiroikuma.sosa.process.Fix.COLOUR))
+        assertEquals(listOf(true), shiroikuma.sosa.process.Pipeline.decide(records, by).first[1])
+        // a book of given pages alone
+        assertEquals(listOf(listOf(true), listOf(false)), shiroikuma.sosa.process.Pipeline.decide(records.take(2)).first)
+    }
+
+    @Test fun everyQualityIsNoLargerThanTheOneBeforeIt() {
+        fun bound(v: Double) = if (v <= 0) Double.MAX_VALUE else v
+        for ((a, b) in Export.LEVELS.zipWithNext()) assertTrue(bound(b.text) <= bound(a.text) && bound(b.picture) <= bound(a.picture))
+        assertEquals(0.0, Export.level(Export.USUAL).text, 0.0)     // the usual quality keeps print as it was made
+        assertEquals(Export.LEVELS.last(), Export.level(99))
+        // a quality is a bound: a page at it or under it is kept whole — so a second export takes nothing more
+        val file = java.io.File("x.jpg"); val good = Export.level(1); val small = Export.level(2)
+        assertEquals(0.75, Export.keep(Export.Page(file, false), good), 1e-9)                // a picture made from a shot: 300 down to 225
+        assertEquals(1.0, Export.keep(Export.Page(file, false, 225.0), good), 0.0)           // the same picture, taken in again
+        assertEquals(1.0, Export.keep(Export.Page(file, false, 150.0), good), 0.0)
+        assertEquals(1.0, Export.keep(Export.Page(file, false, 240.0), good), 0.0)           // so little over the bound is left alone
+        assertEquals(1.0, Export.keep(Export.Page(file, true), good), 0.0)                   // print is whole at the usual quality
+        assertEquals(0.8, Export.keep(Export.Page(file, true), small), 1e-9)
+        assertEquals(1.0, Export.keep(Export.Page(file, true, 240.0), small), 0.0)
+    }
+}

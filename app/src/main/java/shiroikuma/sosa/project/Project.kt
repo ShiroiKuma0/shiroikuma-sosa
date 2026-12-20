@@ -1,0 +1,268 @@
+package shiroikuma.sosa.project
+
+import org.json.JSONArray
+import org.json.JSONObject
+import shiroikuma.sosa.process.Fix
+import shiroikuma.sosa.process.FixJson
+
+/** How the camera is focused for a shot. */
+enum class FocusMode(val key: String) {
+    /** Continuous autofocus on the middle of the picture; the shutter waits a short while for it at most. */
+    CONTINUOUS("continuous"),
+
+    /** Focused once, then held until it is focused again. */
+    LOCKED("locked"),
+
+    /** A distance set by hand. */
+    MANUAL("manual");
+
+    companion object {
+        fun of(key: String?): FocusMode = entries.firstOrNull { it.key == key } ?: CONTINUOUS
+    }
+}
+
+/** What one shot holds: two facing pages, or one page. */
+enum class Framing(val key: String) {
+    SPREAD("spread"), SINGLE("single");
+
+    companion object {
+        fun of(key: String?): Framing = entries.firstOrNull { it.key == key } ?: SPREAD
+    }
+}
+
+/** The size of a shot: about twelve megapixels, or the largest the camera gives. */
+enum class CaptureSize(val key: String) {
+    STANDARD("12mp"), LARGEST("largest");
+
+    companion object {
+        fun of(key: String?): CaptureSize = entries.firstOrNull { it.key == key } ?: STANDARD
+    }
+}
+
+/**
+ * One shot as it was taken. [file] is its name in "originals/". [arrow] is where the top of the
+ * page lay on the screen, in degrees clockwise from up (0, 90, 180, 270). [rotation] is how far the
+ * stored picture has to be turned clockwise to stand as the screen showed it. [sharpness] is the
+ * variance of the Laplacian on a reduced copy, below 0 while it is not measured.
+ */
+data class Shot(
+    val file: String,
+    val arrow: Int,
+    val rotation: Int,
+    val time: Long,
+    val focusMode: FocusMode,
+    val sharpness: Double = -1.0,
+    /** How steep the edges of the print are (Sharpness.edge): -1 while not measured, -2 when there is too little print to judge. */
+    val edge: Double = -1.0,
+    val width: Int = 0,
+    val height: Int = 0,
+    /** The lens' distance in dioptres as the camera reported it; below 0 when it reported none. */
+    val focusDioptres: Float = -1f,
+    /** How long the shutter waited for the focus, in milliseconds. */
+    val focusWaitMs: Int = 0,
+    val lamp: Boolean = false,
+    /** Not a shot of the camera: a page that came as it is, out of a PDF. Its picture in "originals/" is the page. */
+    val given: Boolean = false,
+    /** How fine the picture of a page that came out of a PDF is, in points an inch: with it the page keeps its size on paper. 0 where it is not known. */
+    val density: Double = 0.0,
+) {
+    /** How far the stored picture is turned clockwise so that the top of the page is up. */
+    val uprightTurn: Int get() = uprightTurn(rotation, arrow)
+}
+
+/** The stored picture turned by [rotation] stands as the screen showed it; turning it back by [arrow] puts the page's top up. */
+fun uprightTurn(rotation: Int, arrow: Int): Int = (((rotation - arrow) % 360) + 360) % 360
+
+/** The arrow after a tap: a quarter turn clockwise. */
+fun nextArrow(arrow: Int): Int = (((arrow / 90 + 1) % 4) + 4) % 4 * 90
+
+/**
+ * A scan project: one book. [id] is the name of its directory. [pages] holds the per-page
+ * parameters of the later stages, kept as they are until then.
+ */
+data class Project(
+    val id: String,
+    val name: String,
+    val created: Long,
+    val framing: Framing = Framing.SPREAD,
+    /** In a spread the right page comes first — a book bound at the right, as vertical Japanese is; otherwise the left one. */
+    val rightFirst: Boolean = false,
+    val captureSize: CaptureSize = CaptureSize.STANDARD,
+    /** Whether the cut of a page keeps its page number (and the running head on its line), or leaves them out. */
+    val pageNumbers: Boolean = true,
+    /** The arrow as it was left, offered again at the next capture. */
+    val arrow: Int = 0,
+    val shots: List<Shot> = emptyList(),
+    val pages: String = "[]",
+    /** What was set for single pages by hand, in the review; see [Fix]. */
+    val fixes: List<Fix> = emptyList(),
+    /** The book's outline in single shots, set by hand; see [shiroikuma.sosa.process.Outline]. */
+    val outlines: List<shiroikuma.sosa.process.Outline> = emptyList(),
+    /** Who wrote the book: it goes into the exported file beside the title, which is [name]. */
+    val author: String = "",
+    /** The quality the book is exported in: a place in `Export.LEVELS`; 1 is the usual one. */
+    val quality: Int = 1,
+) {
+    /** The outline set by hand for the shot [shot]; null where none is set, or the shot was taken again since. */
+    fun outline(shot: String): shiroikuma.sosa.process.Outline? {
+        val time = shots.firstOrNull { it.file == shot }?.time ?: return null
+        return outlines.firstOrNull { it.shot == shot && it.time == time }
+    }
+
+    /**
+     * The book with the outline of a shot set by hand ([quad], [fold]), or taken back ([quad] null). The cuts and the erased
+     * regions of the shot's pages go with the change: they counted in pictures that are made anew now.
+     */
+    fun outlined(shot: String, quad: DoubleArray?, fold: Double): Project {
+        val times = shots.associate { it.file to it.time }
+        val time = times[shot] ?: return this
+        val rest = outlines.filter { it.shot != shot && times[it.shot] == it.time }
+        return copy(
+            outlines = if (quad == null) rest else rest + shiroikuma.sosa.process.Outline(shot, time, quad, fold),
+            fixes = fixes.map { if (it.shot == shot) it.copy(cut = null, whole = false, erase = emptyList()) else it }.filter { !it.empty },
+        )
+    }
+
+    /** The correction that stands for the page [side] of the shot [shot]; null where none is set, or the shot was taken again since. */
+    fun fix(shot: String, side: String): Fix? {
+        val time = shots.firstOrNull { it.file == shot }?.time ?: return null
+        return fixes.firstOrNull { it.shot == shot && it.side == side && it.time == time }
+    }
+
+    /** The book with the correction of one page changed by [change]. Corrections that say nothing, or belong to a shot that is gone or was taken again, are dropped. */
+    fun fixed(shot: String, side: String, change: (Fix) -> Fix): Project {
+        val times = shots.associate { it.file to it.time }
+        val time = times[shot] ?: return this
+        val next = change(fix(shot, side) ?: Fix(shot, time, side)).copy(shot = shot, time = time, side = side)
+        return copy(fixes = (fixes.filter { !(it.shot == shot && it.side == side) && times[it.shot] == it.time } + next).filter { !it.empty })
+    }
+
+    /** The middle sharpness of the measured shots; below 0 while none is measured. */
+    val medianSharpness: Double get() {
+        val measured = shots.map { it.sharpness }.filter { it >= 0 }.sorted()
+        if (measured.isEmpty()) return -1.0
+        return if (measured.size % 2 == 1) measured[measured.size / 2] else (measured[measured.size / 2 - 1] + measured[measured.size / 2]) / 2
+    }
+
+    /**
+     * Whether [shot] is blurred. Its print's edges decide, where they were measured: under [edgePercent]
+     * hundredths the shot is blurred, and a shot with too little print to judge is never called so. A shot
+     * from before that measure is compared with the project's middle sharpness: under [sharePercent] of it.
+     */
+    fun blurred(shot: Shot, sharePercent: Int, median: Double = medianSharpness, edgePercent: Int = 25): Boolean = when {
+        shot.edge >= 0 -> shot.edge * 100 < edgePercent
+        shot.edge < -1.5 -> false
+        else -> shot.sharpness >= 0 && median > 0 && shot.sharpness < median * sharePercent / 100.0
+    }
+
+    /**
+     * The book with [shot] put in: in the place of the shot of its name — a shot taken again —, else right behind the shot
+     * [after], else at the end. The order of the shots is the order of the book; their names only tell them apart.
+     */
+    fun with(shot: Shot, after: String? = null): Project {
+        val at = shots.indexOfFirst { it.file == shot.file }
+        if (at >= 0) return copy(shots = shots.toMutableList().also { it[at] = shot })
+        val behind = shots.indexOfFirst { it.file == after }
+        return copy(shots = shots.toMutableList().also { if (behind >= 0) it.add(behind + 1, shot) else it.add(shot) })
+    }
+
+    /** The book with the shots [files] taken out and put back, in their order, before the shot [before] — at the end where that is null, or one of them. */
+    fun moved(files: Set<String>, before: String?): Project {
+        val going = shots.filter { it.file in files }
+        if (going.isEmpty()) return this
+        val rest = shots.filterNot { it.file in files }
+        val at = rest.indexOfFirst { it.file == before }.let { if (it < 0) rest.size else it }
+        return copy(shots = rest.subList(0, at) + going + rest.subList(at, rest.size))
+    }
+
+    /** The name of the next shot's file: one more than the highest number there is. */
+    fun nextFile(taken: Collection<String> = emptyList()): String {
+        val highest = (shots.map { it.file } + taken).mapNotNull { it.substringBefore('.').toIntOrNull() }.maxOrNull() ?: 0
+        return "%04d.jpg".format(highest + 1)
+    }
+}
+
+/** "project.json": the project and its shots, written whole. */
+object ProjectJson {
+    /** 2: "right_first" is off unless it was switched on; in version 1 it was on for every book, and is not believed. */
+    const val VERSION = 2
+
+    fun encode(project: Project): String = JSONObject().apply {
+        put("version", VERSION)
+        put("name", project.name)
+        put("created", project.created)
+        put("framing", project.framing.key)
+        put("right_first", project.rightFirst)
+        put("capture_size", project.captureSize.key)
+        put("page_numbers", project.pageNumbers)
+        put("author", project.author)
+        put("quality", project.quality)
+        put("arrow", project.arrow)
+        put("shots", JSONArray().apply {
+            project.shots.forEach { s ->
+                put(JSONObject().apply {
+                    put("file", s.file)
+                    put("arrow", s.arrow)
+                    put("rotation", s.rotation)
+                    put("time", s.time)
+                    put("focus_mode", s.focusMode.key)
+                    put("sharpness", s.sharpness)
+                    put("edge", s.edge)
+                    put("width", s.width)
+                    put("height", s.height)
+                    put("focus_dioptres", s.focusDioptres.toDouble())
+                    put("focus_wait_ms", s.focusWaitMs)
+                    put("lamp", s.lamp)
+                    if (s.given) put("given", true)
+                    if (s.density > 0) put("density", s.density)
+                })
+            }
+        })
+        put("pages", runCatching { JSONArray(project.pages) }.getOrDefault(JSONArray()))
+        put("fixes", FixJson.encode(project.fixes))
+        put("outlines", shiroikuma.sosa.process.OutlineJson.encode(project.outlines))
+    }.toString(1)
+
+    /** Reads what [encode] wrote. A file is not trusted: what is missing or odd takes its default. */
+    fun decode(id: String, text: String): Project? = runCatching {
+        val o = JSONObject(text)
+        val shots = o.optJSONArray("shots") ?: JSONArray()
+        Project(
+            id = id,
+            name = o.optString("name", id),
+            created = o.optLong("created", 0),
+            framing = Framing.of(o.optString("framing")),
+            rightFirst = o.optInt("version", 1) >= 2 && o.optBoolean("right_first", false),
+            captureSize = CaptureSize.of(o.optString("capture_size")),
+            pageNumbers = o.optBoolean("page_numbers", true),
+            author = o.optString("author", ""),
+            quality = o.optInt("quality", 1).coerceIn(0, 9),
+            arrow = quarter(o.optInt("arrow", 0)),
+            shots = (0 until shots.length()).mapNotNull { i ->
+                val s = shots.optJSONObject(i) ?: return@mapNotNull null
+                val file = s.optString("file").takeIf { it.isNotBlank() && !it.contains('/') && !it.contains("..") } ?: return@mapNotNull null
+                Shot(
+                    file = file,
+                    arrow = quarter(s.optInt("arrow", 0)),
+                    rotation = quarter(s.optInt("rotation", 0)),
+                    time = s.optLong("time", 0),
+                    focusMode = FocusMode.of(s.optString("focus_mode")),
+                    sharpness = s.optDouble("sharpness", -1.0),
+                    edge = s.optDouble("edge", -1.0),
+                    width = s.optInt("width", 0),
+                    height = s.optInt("height", 0),
+                    focusDioptres = s.optDouble("focus_dioptres", -1.0).toFloat(),
+                    focusWaitMs = s.optInt("focus_wait_ms", 0),
+                    lamp = s.optBoolean("lamp", false),
+                    given = s.optBoolean("given", false),
+                    density = s.optDouble("density", 0.0).let { if (it.isFinite() && it > 0) it else 0.0 },
+                )
+            },
+            pages = (o.optJSONArray("pages") ?: JSONArray()).toString(),
+            fixes = FixJson.decode(o.optJSONArray("fixes")),
+            outlines = shiroikuma.sosa.process.OutlineJson.decode(o.optJSONArray("outlines")),
+        )
+    }.getOrNull()
+
+    private fun quarter(degrees: Int): Int = (((degrees / 90) % 4) + 4) % 4 * 90
+}

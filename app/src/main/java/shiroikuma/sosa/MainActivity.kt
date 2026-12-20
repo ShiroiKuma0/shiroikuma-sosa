@@ -1,0 +1,159 @@
+package shiroikuma.sosa
+
+import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import shiroikuma.sosa.capture.CaptureScreen
+import shiroikuma.sosa.capture.CaptureStore
+import shiroikuma.sosa.project.ProjectStore
+import shiroikuma.sosa.sk.SkLanguage
+import shiroikuma.sosa.sk.SkRole
+import shiroikuma.sosa.sk.SkTheme
+import shiroikuma.sosa.sk.SkToastHost
+import shiroikuma.sosa.sk.SkUi
+import shiroikuma.sosa.sk.SkUiScreen
+import shiroikuma.sosa.ui.BookScreen
+import shiroikuma.sosa.ui.BooksScreen
+import shiroikuma.sosa.ui.PageScreen
+import shiroikuma.sosa.ui.ProcessDialog
+import shiroikuma.sosa.work.PagesService
+import shiroikuma.sosa.work.Processor
+import android.content.Intent
+import androidx.compose.runtime.LaunchedEffect
+import shiroikuma.sosa.ui.ShotScreen
+
+/**
+ * The app's one window. It paints the window's ground and the strips under the status and
+ * navigation bars from their roles, and hosts the screens between them: the books, one book's
+ * shots, one shot, the camera, and the UI page.
+ */
+class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(SkLanguage.wrap(newBase))
+
+    override fun onResume() { super.onResume(); inFront = true }
+
+    /** A tap on the notice of the page making leads to its book and its dialog. */
+    private fun taken(intent: Intent?) { intent?.getStringExtra(PagesService.EXTRA_BOOK)?.takeIf { it.isNotEmpty() }?.let { Processor.open(it); intent.removeExtra(PagesService.EXTRA_BOOK) } }
+
+    /** A PDF shared to the app, or opened with it, is offered as a new book. */
+    private fun shared(intent: Intent?) {
+        intent ?: return
+        val uri = when (intent.action) {
+            Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        } ?: return
+        if (!shiroikuma.sosa.work.Importer.take(this, uri)) shiroikuma.sosa.sk.SkToast.show(getString(R.string.import_busy))
+        // taken once: the same file is not offered again when the screen is made anew
+        intent.action = Intent.ACTION_MAIN; intent.data = null; intent.removeExtra(Intent.EXTRA_STREAM)
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); taken(intent); shared(intent) }
+
+    override fun onPause() { inFront = false; super.onPause() }
+
+    companion object {
+        /** Whether the app's own window is the one in front, where its own toast shows. */
+        @Volatile
+        var inFront = false
+            private set
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        SkUi.init(this)
+        CaptureStore.init(this)
+        ProjectStore.init(this)
+        if (savedInstanceState == null) { taken(intent); shared(intent) }
+        // The theme can only say black before any code runs; from here on the role decides.
+        window.setBackgroundDrawable(ColorDrawable(SkUi.argb(SkRole.GROUND)))
+        setContent {
+            SkTheme {
+                val ground = SkUi.color(SkRole.GROUND)
+                val status = SkUi.color(SkRole.BAR_STATUS)
+                val navigation = SkUi.color(SkRole.BAR_NAVIGATION)
+                // Where the app is: "books", "book", "shot", "page", "capture" or "ui", with the book and the shot it is at.
+                var screen by rememberSaveable { mutableStateOf("books") }
+                var book by rememberSaveable { mutableStateOf("") }
+                var shot by rememberSaveable { mutableStateOf(0) }
+                var page by rememberSaveable { mutableStateOf(0) }
+                // Which grid the book's screen shows: "shots", "pages", or empty for the pages wherever there are any.
+                var grid by rememberSaveable { mutableStateOf("") }
+                // The file of the shot that is being taken again, on the screen "retake".
+                var retake by rememberSaveable { mutableStateOf("") }
+                // The notice of the page making was tapped: to its book, unless the camera is open.
+                Processor.openBook?.let { wanted ->
+                    LaunchedEffect(wanted) {
+                        if (ProjectStore.get(wanted) != null && screen != "capture" && screen != "retake") { book = wanted; screen = "book" }
+                        Processor.openBook = null
+                    }
+                }
+                // A picture that has the whole screen hides the system's bars too; any other screen brings them back.
+                val full = shiroikuma.sosa.ui.Full.on
+                LaunchedEffect(screen) { if (screen != "book" && screen != "page" && screen != "shot") shiroikuma.sosa.ui.Full.on = false }
+                LaunchedEffect(full) {
+                    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                    if (full) { bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+                    else bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+                // The system draws its bars' marks light or dark; which one is read off the role behind them.
+                SideEffect {
+                    window.setBackgroundDrawable(ColorDrawable(SkUi.argb(SkRole.GROUND)))
+                    enableEdgeToEdge(statusBarStyle = barStyle(status.luminance() > 0.5f), navigationBarStyle = barStyle(navigation.luminance() > 0.5f))
+                }
+                Box(Modifier.fillMaxSize().background(ground)) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(status))
+                        Box(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+                            when (screen) {
+                                "ui" -> SkUiScreen(onBack = { screen = "books" }, onOpenAppSettings = null)
+                                "book" -> BookScreen(book, grid, page, onGrid = { grid = it }, onBack = { screen = "books" }, onCapture = { screen = "capture" }, onShot = { shot = it; screen = "shot" },
+                                    onPage = { page = it; screen = "page" }, onPageAt = { page = it })
+                                "page" -> PageScreen(book, page, onBack = { screen = "book" }, onIndex = { page = it }, onShot = { shot = it; screen = "shot" })
+                                "shot" -> ShotScreen(book, shot, onBack = { screen = "book" }, onIndex = { shot = it }, onRetake = { retake = it; screen = "retake" })
+                                "retake" -> CaptureScreen(book, retake, onBack = { screen = "shot" })
+                                "capture" -> CaptureScreen(book, onBack = { screen = "book" })
+                                else -> BooksScreen(onOpen = { book = it; grid = ""; page = 0; screen = "book" }, onOpenUi = { screen = "ui" })
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(navigation))
+                    }
+                    ProcessDialog()
+                    shiroikuma.sosa.ui.ExportDialog()
+                    shiroikuma.sosa.ui.ImportDialog()
+                    SkToastHost(Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+                }
+            }
+        }
+    }
+
+    /** A bar the window draws behind itself: nothing of the system's own over it, only its marks. */
+    private fun barStyle(lightGround: Boolean): SystemBarStyle =
+        if (lightGround) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+        else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+}

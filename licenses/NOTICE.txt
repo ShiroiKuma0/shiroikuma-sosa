@@ -1,0 +1,28 @@
+白い熊 走査 — third-party parts
+
+The app itself is GPL-3.0-or-later (see LICENSE).
+
+It is built with these libraries, each under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0):
+
+- AndroidX CameraX (camera-core, camera-camera2, camera-lifecycle, camera-compose)
+- AndroidX Core, Activity, Lifecycle
+- Jetpack Compose (UI, Foundation, Material 3, Material Icons Extended)
+- Kotlin standard library and kotlinx.coroutines
+- OpenCV 4.12.0 (org.opencv:opencv), https://opencv.org
+
+From FairScan (https://github.com/pynicolas/FairScan), Copyright 2025-2026 The FairScan
+authors, under the GNU General Public License, version 3 or (at your option) any later
+version — the text is GPL-3.0.txt beside this file:
+
+- app/src/main/java/org/fairscan/imageprocessing/ — the files ColorDetection.kt,
+  DocumentDetection.kt, Geometry.kt, Perspective.kt, PostProcessing.kt, Utils.kt,
+  WhiteBalance.kt and quad/*.kt of FairScan's "imageprocessing" module, unchanged, as of
+  commit a6f0a079d501555282e399875342c0af083948b4 (2026-12-16). They find the book's outline
+  from the paper mask and filter the pages.
+- shiroikuma/sosa/process/Spread.kt, class Segmenter — written after FairScan's
+  evaluation/OnnxSegmentationModel.kt: the same way of running the network through OpenCV.
+
+FairScan's segmentation model (https://github.com/pynicolas/fairscan-segmentation-model,
+v1.2.0, GPL-3.0): app/src/main/assets/fairscan-segmentation-model.onnx, exported to ONNX
+by FairScan's own evaluation/models/set_up_onnx.py. It marks what is paper in a picture.
