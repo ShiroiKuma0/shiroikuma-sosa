@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.5.1+003`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.6.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -62,12 +62,15 @@ with it.
   one sheet under one zoom, with a bar between them to carry — above and below for lines that
   run along, left and right for Japanese that runs downwards. There a line is corrected where
   it stands in the text, the arrow keys lead from line to line, and “As read” puts a reading
-  back.
+  back. “Undo” takes back what was done to a page's text, step by step.
+- **A page that reads badly says so.** Where the reader doubted much of a page, the page is
+  marked in the review and can be filtered for — a page that stood up steeply, a soft one, a
+  glare.
 - **The camera tells what went wrong.** A blurred shot and a burnt-out one both vibrate twice
   and are taken again with the next press.
 - **Nothing leaves the phone.** The app has no network permission; the models are inside it.
-- **Black and yellow, and every colour and measure adjustable** on the app's UI page. English
-  and Japanese.
+- **Black and yellow, and every colour and measure adjustable** on the app's UI page. English,
+  Japanese and Czech.
 
 [`CHANGELOG-shiroikuma.md`](CHANGELOG-shiroikuma.md) says what every build brought.
 
