@@ -14,7 +14,7 @@ import shiroikuma.sosa.work.BookPage
  * shows the pages that pass; a page's own view steps from one of them to the next.
  */
 object Review {
-    const val BLURRED = "blurred"; const val HAND = "by-hand"; const val OUT = "out"
+    const val BLURRED = "blurred"; const val HAND = "by-hand"; const val OUT = "out"; const val BAD = "reads-badly"
 
     private var book by mutableStateOf("")
     var kind by mutableStateOf<String?>(null)
@@ -29,6 +29,7 @@ object Review {
         BLURRED -> book.shots.getOrNull(page.shotNumber - 1)?.let { book.blurred(it, SkUi.size(SkSize.BLUR_SHARE), edgePercent = SkUi.size(SkSize.BLUR_EDGE)) } == true
         HAND -> page.fix?.shaped == true
         OUT -> page.out
+        BAD -> shiroikuma.sosa.work.Processor.whole(book.id, page)?.let { shiroikuma.sosa.work.Texts.bad(it) } == true
         else -> false
     }
 

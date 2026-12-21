@@ -1,5 +1,27 @@
 # 白い熊 走査 — changelog
 
+## Unreleased
+
+### 白い熊 走査
+
+- 0.6.0+001 (not seen on the device before the build): “Undo” is a pill that says so, at the lower right of the page on
+  the whole screen and of the text in “Review the text” (白い熊, 2026-12-21) — no longer a round arrow at the top.
+- 0.6.0+000 (seen by 白い熊 on the device: Czech, “Undo” and “Reads badly” work; 2026-12-21):
+  - **Czech.** The whole app is translated into Czech (573 strings), and Czech is offered in the app's own choice of
+    language. From now on every string gets its Czech with its Japanese.
+  - **“Undo” for a page's text.** A round button on the whole screen and in “Review the text”, shown while there is
+    something to take back: the last thing done by hand — a line corrected, taken out, added or fitted — is undone, step
+    by step, as far back as the app was started. With the box open it first gives up what the box says. “Read the
+    text again” still throws everything away at once.
+  - **A page that reads badly is marked.** Where the reader doubted 40 in 100 of a page's lines or more, the page says
+    “Reads badly” in the grid, is framed like a page of a blurred shot, and the filter head has “Reads badly” among its
+    marks. It was meant as a warning for a page that stood up steeply in its shot; measured over the test books, the
+    book's outline does not tell such a page from any other, but its reading does (ordinary pages 5 to 16 in 100,
+    the bad ones 44 to 63). It comes with the reading, so it cannot vibrate at the shot.
+  - **A page number or a running head is read apart from the columns**: where it stands above or below all of a page's
+    columns it is read before or after them, not at the end of the column it stands under. Checked on the PC over 61
+    pages of the test books: 54 keep their order, in 7 a page number moved to its place.
+
 ## 0.5.1+003 — 2026-12-21
 
 ### 白い熊 走査

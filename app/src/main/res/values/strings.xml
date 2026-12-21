@@ -575,6 +575,10 @@
     <string name="page_text_add">Add a line here</string>
     <string name="text_correct">Correct the line</string>
     <string name="page_text_add_failed">The line could not be added.</string>
+    <string name="page_bad_mark">Reads badly</string>
+    <string name="filter_only_bad">Reads badly</string>
+    <string name="filter_note_bad">Pages of whose lines the reader doubted 40 in 100 or more.</string>
+    <string name="text_undo">Undo</string>
     <string name="page_language">Language</string>
     <string name="pages_language">Language (%1$d)</string>
     <string name="page_text">%1$s, lines: %2$d</string>

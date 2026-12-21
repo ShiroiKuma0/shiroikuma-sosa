@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.FilterList
@@ -208,8 +209,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     val at = page.coerceIn(0, maxOf(0, pages.size - 1))
     // What the review is narrowed to: the places of the pages that pass, and the head that sets it.
     Review.of(id)
-    val passing = remember(pages, book.shots, Review.kind, Review.only, SkUi.size(SkSize.BLUR_SHARE), SkUi.size(SkSize.BLUR_EDGE)) { Review.passing(book, pages) }
-    val head = rememberFilterHead("pages", listOf(Review.BLURRED, Review.HAND, Review.OUT))
+    val passing = remember(pages, book.shots, Review.kind, Review.only, SkUi.size(SkSize.BLUR_SHARE), SkUi.size(SkSize.BLUR_EDGE), Processor.read) { Review.passing(book, pages) }
+    val head = rememberFilterHead("pages", listOf(Review.BLURRED, Review.BAD, Review.HAND, Review.OUT))
     /** Sets the same for every page in [keys], in one writing of the book. */
     fun setAll(keys: Set<String>, change: (BookPage, Fix) -> Fix) {
         val chosen = pages.filter { it.key in keys && it.page != null }
@@ -334,7 +335,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 val index = passing[place]; val pg = pages[index]
                 val shot = book.shots.getOrNull(pg.shotNumber - 1)
                 PageCell(
-                    pg, blurred = shot != null && book.blurred(shot, share, median, edge), picked = pg.key in picked, shown = wide && index == at,
+                    pg, blurred = shot != null && book.blurred(shot, share, median, edge), bad = remember(pg.key, Processor.read) { Review.has(pg, Review.BAD, book) }, picked = pg.key in picked, shown = wide && index == at,
                     onClick = { if (picking) picked = if (pg.key in picked) picked - pg.key else picked + pg.key else if (wide) onPageAt(index) else onPage(index) },
                     onLongClick = { pageMenu = pg.key },
                 ) {
@@ -585,10 +586,11 @@ private fun PageFilters(book: shiroikuma.sosa.project.Project, pages: List<BookP
         }
     val marks = listOf(
         Triple(Review.BLURRED, R.string.filter_only_blurred to R.string.filter_note_blurred, SkRole.SHOT_BLURRED to Icons.Rounded.BlurOn),
+        Triple(Review.BAD, R.string.filter_only_bad to R.string.filter_note_bad, SkRole.SHOT_BLURRED to Icons.Rounded.ErrorOutline),
         Triple(Review.HAND, R.string.filter_only_hand to R.string.filter_note_hand, SkRole.PAGE_HAND to Icons.Rounded.TouchApp),
         Triple(Review.OUT, R.string.filter_only_out to R.string.filter_note_out, SkRole.PAGE_OUT to Icons.Rounded.VisibilityOff),
     ).map { (key, words, look) ->
-        val count = remember(pages, book.shots, key) { pages.count { Review.has(it, key, book) } }
+        val count = remember(pages, book.shots, key, Processor.read) { pages.count { Review.has(it, key, book) } }
         FilterItem(key, stringResource(words.first), SkUi.color(look.first), look.second, count, on = key in only, note = stringResource(words.second)) { Review.only = if (key in Review.only) Review.only - key else Review.only + key }
     }
     val groups = listOf(
@@ -612,14 +614,14 @@ fun pageKind(page: BookPage): String = page.page?.let { if (it.error.isNotEmpty(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PageCell(page: BookPage, blurred: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, menu: @Composable () -> Unit) {
+private fun PageCell(page: BookPage, blurred: Boolean, bad: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, menu: @Composable () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val file = page.file
     val picture by produceState<ImageBitmap?>(null, file?.path, file?.lastModified()) {
         value = if (file == null) null else withContext(Dispatchers.IO) { Pictures.whole(file, 360)?.asImageBitmap() }
     }
     val failed = file == null
-    val warn = failed || blurred
+    val warn = failed || blurred || bad
     val note = SkUi.size(SkSize.NOTE_SIZE).sp
     Box(
         Modifier.aspectRatio(0.72f).clip(shape).background(SkUi.color(if (picked) SkRole.SELECTED_GROUND else SkRole.SHOT_GROUND))
@@ -640,9 +642,9 @@ private fun PageCell(page: BookPage, blurred: Boolean, picked: Boolean, shown: B
             pageHow(page), color = SkUi.color(if (failed) SkRole.SHOT_BLURRED else SkRole.SHOT_SHARP), fontSize = note,
             modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 4.dp),
         )
-        // A page of a blurred shot says so, as its shot does in the grid of shots.
-        if (blurred) Text(
-            stringResource(R.string.shot_blurred_mark), color = SkUi.color(SkRole.SHOT_GROUND), fontSize = note, fontWeight = FontWeight.Black,
+        // A page of a blurred shot says so, as its shot does in the grid of shots; so does a page that reads badly.
+        if (blurred || bad) Text(
+            stringResource(if (blurred) R.string.shot_blurred_mark else R.string.page_bad_mark), color = SkUi.color(SkRole.SHOT_GROUND), fontSize = note, fontWeight = FontWeight.Black,
             modifier = Modifier.align(Alignment.TopCenter).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_BLURRED)).padding(horizontal = 5.dp),
         )
     }

@@ -10,9 +10,10 @@ shots are processed in a batch afterwards (split, crop, filter), reviewed in a g
 - Kotlin, Jetpack Compose, one `:app` module, `minSdk 26`. Camera through CameraX with the
   Camera2 interop. No Fossify commons.
 - Licence GPL-3.0-or-later; third-party parts in `licenses/`.
-- English and Japanese, both complete in every build: every string added or reworded gets its
-  Japanese in the same change, and the key sets of `values` and `values-ja` are compared before a
-  build is called done. Czech only if 白い熊 asks.
+- English, Japanese and Czech (Czech on 白い熊's word, 2026-12-21), all complete in every build: every
+  string added or reworded gets its Japanese and its Czech in the same change, and the key sets of
+  `values`, `values-ja` and `values-cs` are compared before a build is called done. Czech style:
+  vykání in messages, the infinitive on buttons, „…“, „adresář“.
 
 The plan, with every decision 白い熊 took, is `~/.claude/plans/sosa-plan.md`. Read it before
 starting a stage. Each stage ends with a signed build on the phone and 白い熊's verdict before the
@@ -371,6 +372,16 @@ In the user-visible text a scan project is a “book” (本).
   `aLineAddedOrMovedByHandLiesWhereItWasDrawn`). An added line is `n`, a moved one remembers where it was read as `p`;
   an added line left empty or taken out is dropped by `Texts.correct`. The red mark
   (`Texts.DOUBT`, the reader's own sureness under 0.97) is a weak guide: the reader is sure of most of its mistakes.
+- **A page that reads badly is told by its reading, never by its outline** (0.6.0+000; `Texts.Kept.bad`, `Texts.BAD`: 40
+  in 100 lines doubted, of 8 lines or more; `Review.BAD`): over every test shot the outline of a page that stood up steeply
+  measured like any other (side lengths, the fold's place), so a warning at the shot cannot be built from it.
+- **What is done by hand to a page's text can be taken back** (`Texts.back`, `Texts.steps`): `correct`, `add` and `move`
+  each remember the given text as it stood (`Texts.undoable`), in memory, by the whole picture's name, size and time —
+  a retake starts anew, “Read the text again” empties it. A new way of changing the given text goes through `undoable`.
+- **The rows of a text page are level up to the spine already** (measured 2026-12-21 over 216 text pages of the test
+  books: the rows in the eighth of the print next to the spine stand off those in the middle by 1 point in the median,
+  2 at the ninetieth of a hundred; the worst pages are blurred or nearly empty ones). The plan's 4.6.1 has nothing of
+  that kind left to straighten.
 - **The Latin recogniser is PP-OCRv6 small with its convolutions in 8 bit** (`assets/ocr/latin.onnx`, 13 MB; made by
   `.scratch/ocr/light.py` and the lines after it in the plan: opset 13, `quantize_static`, QDQ, per channel, `Conv`
   only, calibrated on 222 lines of the test pages; the original is `.scratch/ocr/models/v6_small_rec.onnx`). On the

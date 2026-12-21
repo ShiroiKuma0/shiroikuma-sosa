@@ -326,8 +326,19 @@ class Reader(private val model: (String) -> ByteArray, private val list: (String
      * after the other. A gutter is a place across which hardly a line runs, with lines on both sides that stand beside
      * each other; a line that does run across it (a heading over both columns) parts what is above it from what is below.
      */
-    private fun rows(ls: List<Found>, breadth: Double): List<Found> {
+    private fun rows(ls: List<Found>, breadth: Double, whole: Boolean = true): List<Found> {
         if (ls.size < 6) return plainRows(ls)
+        // A page number or a running head stands apart from the columns, above or below all of them: on a page of columns
+        // it is read before or after them, not at the end of the column it happens to stand under (白い熊, 2026-12-21).
+        if (whole) {
+            val wide = ls.maxOf { it.x1 } - ls.minOf { it.x0 }
+            fun apart(level: List<Found>, rest: List<Found>, gap: Float) = rest.size >= 6 && gap >= 0.8 * breadth && level.all { it.x1 - it.x0 < 0.5 * wide }
+            val down = ls.sortedBy { it.my }
+            val foot = down.takeLastWhile { abs(it.my - down.last().my) <= 0.5 * (it.y1 - it.y0) }; val over = ls - foot.toSet()
+            if (over.isNotEmpty() && apart(foot, over, foot.minOf { it.y0 } - over.maxOf { it.y1 })) return rows(over, breadth) + foot.sortedBy { it.x0 }
+            val head = down.takeWhile { abs(it.my - down.first().my) <= 0.5 * (it.y1 - it.y0) }; val under = ls - head.toSet()
+            if (under.isNotEmpty() && apart(head, under, under.minOf { it.y0 } - head.maxOf { it.y1 })) return head.sortedBy { it.x0 } + rows(under, breadth, false)
+        }
         var best: Triple<Double, List<Found>, List<Found>>? = null; var most = 0
         val edges = (ls.map { it.x1.toDouble() + breadth / 4 } + ls.map { it.x0.toDouble() - breadth / 4 }).distinct()
         for (g in edges) {
@@ -341,12 +352,12 @@ class Reader(private val model: (String) -> ByteArray, private val list: (String
         }
         val b = best ?: return plainRows(ls)
         val cross = ls.filter { it !in b.second && it !in b.third }.sortedBy { it.my }
-        if (cross.isEmpty()) return rows(b.second, breadth) + rows(b.third, breadth)
+        if (cross.isEmpty()) return rows(b.second, breadth, false) + rows(b.third, breadth, false)
         val out = ArrayList<Found>(); var above = Float.NEGATIVE_INFINITY
         for (c in cross + listOf(null)) {
             val until = c?.my ?: Float.POSITIVE_INFINITY
             val l = b.second.filter { it.my > above && it.my <= until }; val r = b.third.filter { it.my > above && it.my <= until }
-            out += if (l.size >= 2 && r.size >= 2) rows(l, breadth) + rows(r, breadth) else plainRows(l + r)
+            out += if (l.size >= 2 && r.size >= 2) rows(l, breadth, false) + rows(r, breadth, false) else plainRows(l + r)
             if (c != null) out += c
             above = until
         }

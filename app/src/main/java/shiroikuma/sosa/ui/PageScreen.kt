@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -233,6 +236,17 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     var zoomed by remember(page.key) { mutableStateOf(false) }
     BackHandler(enabled = full) { if (drawer) drawer = false else Full.on = false }
     BackHandler(enabled = picked >= 0 && line < 0) { picked = -1 }
+    // “Undo” (白い熊, 2026-12-21): the last thing done by hand to the page's text is taken back — a line corrected, taken
+    // out, added or fitted. With the box open it first gives up what the box says.
+    val steps = remember(whole?.path, whole?.lastModified(), Processor.read) { whole?.let { Texts.steps(it) } ?: 0 }
+    fun undo() {
+        val of = whole ?: return
+        // a line just added and still empty is in the text already: giving it up takes it back too
+        val fresh = line >= 0 && was == ("" to false)
+        if (line >= 0) { line = -1; lineOf = null; if (!fresh) return }
+        picked = -1
+        scope.launch { withContext(Dispatchers.IO) { Texts.back(of) }; Processor.texts() }
+    }
     BackHandler(enabled = line >= 0) { keep() }
     if (forgetting && whole != null) shiroikuma.sosa.sk.SkDialog(
         onDismiss = { forgetting = false }, title = stringResource(R.string.text_read_again_title), icon = Icons.Rounded.RestartAlt, warns = true,
@@ -324,6 +338,10 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                 ) { step -> keep(); beside(step)?.let(onIndex) }
             }
             if (!tool) FullButton(Modifier.align(Alignment.TopEnd))
+            // “Undo” in words, at the lower right (白い熊, 2026-12-21: not an arrow at the top), on the ground's colour so that it reads over the paper
+            if (full && (steps > 0 || line >= 0)) Box(Modifier.align(Alignment.BottomEnd).padding(12.dp).background(SkUi.color(SkRole.GROUND), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
+                SkPill(stringResource(R.string.text_undo), icon = Icons.AutoMirrored.Rounded.Undo) { undo() }
+            }
             // on the whole screen the page still says which one it is
             if (full) Text(
                 stringResource(R.string.page_pane_title, index + 1, pages.size) + " · " + pageName(page), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp,
@@ -342,7 +360,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             // what was read of the page: its language and its lines
             val tag = book?.let { Texts.tag(it, page.fix) } ?: ""
             if (tag == Texts.NONE) append(" · ").append(stringResource(R.string.language_none))
-            else if (said != null && said.error.isEmpty()) append(" · ").append(if (said.lines == 0) stringResource(R.string.page_text_none) else stringResource(R.string.page_text, languageName(said.language), said.lines) + (if (said.hand > 0) " · " + stringResource(R.string.page_text_corrected, said.hand) else ""))
+            else if (said != null && said.error.isEmpty()) append(" · ").append(if (said.lines == 0) stringResource(R.string.page_text_none) else stringResource(R.string.page_text, languageName(said.language), said.lines) + (if (said.hand > 0) " · " + stringResource(R.string.page_text_corrected, said.hand) else "") + (if (said.bad) " · " + stringResource(R.string.page_bad_mark) else ""))
         }
         Text(
             stringResource(R.string.page_pane_title, index + 1, pages.size) + " · " + stringResource(R.string.page_info, pageName(page), pageHow(page), shown?.width ?: 0, shown?.height ?: 0) + marks,
@@ -416,11 +434,17 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         reviewing -> {
             val shown = picture
             if (shown == null) Box(modifier.background(SkUi.color(SkRole.GROUND)))
-            else TextReview(shown, placed.takeIf { lineOf == null || lineOf == whole } ?: emptyList(), modifier, if (lineOf == whole) line else -1, draft, out, { open(it) }, { keep() }, { draft = it }, { out = it }) {
+            else Box(modifier) {
+            TextReview(shown, placed.takeIf { lineOf == null || lineOf == whole } ?: emptyList(), Modifier.fillMaxSize(), if (lineOf == whole) line else -1, draft, out, { open(it) }, { keep() }, { draft = it }, { out = it }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SkPill(stringResource(R.string.shot_previous), icon = Icons.AutoMirrored.Rounded.ArrowBack, enabled = beside(-1) != null) { keep(); beside(-1)?.let(onIndex) }
                     SkPill(stringResource(R.string.page_pane_title, index + 1, pages.size), main = true, icon = Icons.Rounded.Check) { end() }
                     SkPill(stringResource(R.string.shot_next), icon = Icons.AutoMirrored.Rounded.ArrowForward, enabled = beside(1) != null) { keep(); beside(1)?.let(onIndex) }
+                }
+            }
+                // over the lower right corner of the text, above the row of the pages and clear of the keyboard
+                if (steps > 0 || line >= 0) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().imePadding().padding(end = 12.dp, bottom = 60.dp).background(SkUi.color(SkRole.GROUND), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
+                    SkPill(stringResource(R.string.text_undo), icon = Icons.AutoMirrored.Rounded.Undo) { undo() }
                 }
             }
         }

@@ -78,13 +78,55 @@ object Texts {
     class Yield : RuntimeException()
 
     /** What is kept of a page's reading: its language (a code, empty for a page without text), its lines, the time it took. */
-    class Kept(val language: String, val lines: Int, val ms: Long, val error: String, /** How many of its lines were corrected or removed by hand. */ val hand: Int = 0)
+    class Kept(val language: String, val lines: Int, val ms: Long, val error: String, /** How many of its lines were corrected or removed by hand. */ val hand: Int = 0, /** How many of its lines the reader doubted ([DOUBT]) and no hand has corrected. */ val doubt: Int = 0) {
+        /**
+         * The page reads badly (白い熊, 2026-12-21): the reader doubted [BAD] in 100 of its lines or more. Over the test books
+         * an ordinary page has 5 to 16 in 100 doubted, a page that stood up steeply in its shot, or was soft, 44 to 63. The
+         * book's outline in the shot does not tell such a page — measured, it has the shape of any other.
+         */
+        val bad: Boolean get() = lines >= 8 && doubt * 100 >= BAD * lines
+    }
+    const val BAD = 40
+
+    private val bads = HashMap<String, Pair<Long, Boolean>>()
+    /** Whether the page of [whole] reads badly ([Kept.bad]); remembered until its text changes. */
+    @Synchronized fun bad(whole: File): Boolean {
+        val f = source(whole); val at = f.lastModified()
+        bads[f.path]?.takeIf { it.first == at }?.let { return it.second }
+        return (kept(whole)?.bad == true).also { bads[f.path] = at to it }
+    }
+
+    // ---- taking back what was done to a page's text by hand
+    private val undo = HashMap<String, ArrayList<String>>()
+    private fun undoKey(whole: File) = "${whole.path}:${whole.length()}:${whole.lastModified()}"
+    /** Remembers the page's given text as it stands — [NONE_GIVEN] where it has none — before [change] changes it; nothing where [change] changed nothing. */
+    private fun <T> undoable(whole: File, change: () -> T): T {
+        val f = given(whole); val before = if (f.isFile) f.readText() else NONE_GIVEN
+        val out = change()
+        val after = if (f.isFile) f.readText() else NONE_GIVEN
+        if (after != before) undo.getOrPut(undoKey(whole)) { ArrayList() }.let { it += before; if (it.size > 100) it.removeAt(0) }
+        return out
+    }
+    private const val NONE_GIVEN = "\u0000"
+    /** How many steps of the page's text can be taken back ([back]): what was corrected, taken out, added or fitted by hand since the app was started. */
+    @Synchronized fun steps(whole: File): Int = undo[undoKey(whole)]?.size ?: 0
+    /** Takes the last change by hand to the page's text back. */
+    @Synchronized fun back(whole: File): Boolean = runCatching {
+        val all = undo[undoKey(whole)] ?: return false; val was = all.removeLastOrNull() ?: return false
+        val to = given(whole)
+        if (was == NONE_GIVEN) to.delete() else { to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(was); tmp.renameTo(to) }
+        true
+    }.getOrDefault(false)
 
     fun kept(whole: File): Kept? = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines")
-        var there = 0; var hand = 0
-        for (i in 0 until (all?.length() ?: 0)) { val l = all!!.optJSONObject(i) ?: continue; if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o") || l.has("n") || l.has("p")) hand++ }
-        Kept(o.optString("language"), there, o.optLong("ms"), o.optString("error"), hand)
+        var there = 0; var hand = 0; var doubt = 0
+        for (i in 0 until (all?.length() ?: 0)) {
+            val l = all!!.optJSONObject(i) ?: continue
+            if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o") || l.has("n") || l.has("p")) hand++
+            if (!l.optBoolean("x") && !l.has("o") && !l.has("n") && l.optDouble("s", 1.0) < DOUBT) doubt++
+        }
+        Kept(o.optString("language"), there, o.optLong("ms"), o.optString("error"), hand, doubt)
     }.getOrNull()
 
     /**
@@ -111,7 +153,8 @@ object Texts {
      * (unless its text came with a PDF, which stays given). False where there is no text to correct. A line added by hand
      * ([add]) that says nothing, or is taken out, is gone for good.
      */
-    @Synchronized fun correct(whole: File, texts: List<String>, gone: Set<Int>): Boolean = runCatching {
+    @Synchronized fun correct(whole: File, texts: List<String>, gone: Set<Int>): Boolean = undoable(whole) { corrected(whole, texts, gone) }
+    private fun corrected(whole: File, texts: List<String>, gone: Set<Int>): Boolean = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return false
         if (all.length() != texts.size) return false
         for (i in 0 until all.length()) {
@@ -172,7 +215,8 @@ object Texts {
      * the line nearest to it — behind it where it lies further on in the reading. Its place among the lines, as [lines]
      * counts; below 0 where the page has no text to add to.
      */
-    @Synchronized fun add(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, quad: FloatArray, upright: Boolean): Int = runCatching {
+    @Synchronized fun add(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, quad: FloatArray, upright: Boolean): Int = undoable(whole) { added(whole, p, fix, quad, upright) }
+    private fun added(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, quad: FloatArray, upright: Boolean): Int = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return -1
         val q = back(o, p, fix, quad) ?: return -1
         fun middle(a: JSONArray, i: Int) = (0 until 4).sumOf { a.optDouble(2 * it + i) } / 4
@@ -200,7 +244,8 @@ object Texts {
     }.getOrDefault(-1)
 
     /** The line at [index] laid elsewhere by hand: its four corners [quad] in the finished page, in shares. Where it was read is remembered. */
-    @Synchronized fun move(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, index: Int, quad: FloatArray): Boolean = runCatching {
+    @Synchronized fun move(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, index: Int, quad: FloatArray): Boolean = undoable(whole) { moved(whole, p, fix, index, quad) }
+    private fun moved(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, index: Int, quad: FloatArray): Boolean = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return false
         val l = all.optJSONObject(index) ?: return false; val q = back(o, p, fix, quad) ?: return false
         if (!l.has("p") && !l.optBoolean("n")) l.put("p", l.optJSONArray("q"))
@@ -209,7 +254,7 @@ object Texts {
     }.getOrDefault(false)
 
     /** Throws away the text given for the page — corrected by hand, or come with a PDF: the page is one that is read again. */
-    @Synchronized fun forget(whole: File) { given(whole).delete() }
+    @Synchronized fun forget(whole: File) { given(whole).delete(); undo.remove(undoKey(whole)) }
 
     /** Reads the page of [whole] and keeps what it says. A page that cannot be read is kept as such, so that it is not tried for ever. */
     fun read(reader: Reader, whole: File, turn: Int, tag: String, breath: () -> Unit = { Breath.take() }): Kept {
