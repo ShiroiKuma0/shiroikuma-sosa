@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -155,6 +156,11 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
         if (books.isNotEmpty()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Fact(Icons.AutoMirrored.Rounded.MenuBook, SkRole.BOOK_ICON, stringResource(R.string.books_total, books.size, books.sumOf { it.shots.size }), SkRole.TEXT_NOTE)
+                // the room all books take together, once every one is measured
+                if (books.all { it.id in ProjectStore.sizes }) {
+                    Spacer(Modifier.width(14.dp))
+                    Fact(Icons.Rounded.Storage, SkRole.BOOK_SIZE, shiroikuma.sosa.sk.SkBackup.humanSize(books.sumOf { ProjectStore.sizes[it.id] ?: 0L }), SkRole.TEXT_NOTE)
+                }
             }
         }
         if (selecting) SelectionBar(stringResource(R.string.books_selected, chosen.size), { selected = emptySet() }) { close -> selectedMenu(close) }
@@ -261,6 +267,11 @@ private fun BookRow(book: Project, into: Boolean, picked: Boolean) {
     val made by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, face?.path, face?.lastModified(), book.pages) {
         value = face?.let { f -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Pictures.whole(f, 360)?.asImageBitmap() } }
     }
+    // The room the book's data take: measured when the book comes into sight, and again when its shots or pages change or a run on it ends.
+    val size = ProjectStore.sizes[book.id]
+    androidx.compose.runtime.LaunchedEffect(book.id, book.shots, book.pages, shiroikuma.sosa.work.Processor.running == book.id, ShotWriter.written) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ProjectStore.measure(book.id) }
+    }
     val cover = made ?: rememberThumb(first?.let { ProjectStore.thumb(book.id, it) }, ShotWriter.written)
     Row(
         // the book a carried one lies over wears the frame of the place that is meant
@@ -279,6 +290,7 @@ private fun BookRow(book: Project, into: Boolean, picked: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Fact(Icons.Rounded.Event, SkRole.BOOK_DATE, SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(book.created)), SkRole.LIST_SECONDARY)
                 Fact(Icons.Rounded.PhotoCamera, SkRole.BOOK_SHOTS, stringResource(R.string.book_shots, book.shots.size), SkRole.LIST_SECONDARY)
+                if (size != null) Fact(Icons.Rounded.Storage, SkRole.BOOK_SIZE, shiroikuma.sosa.sk.SkBackup.humanSize(size), SkRole.LIST_SECONDARY)
                 if (blurred > 0) Fact(Icons.Rounded.BlurOn, SkRole.BOOK_BLURRED, stringResource(R.string.book_blurred, blurred), SkRole.BOOK_BLURRED)
             }
         }

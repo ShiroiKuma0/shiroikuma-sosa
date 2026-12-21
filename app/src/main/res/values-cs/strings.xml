@@ -175,7 +175,7 @@
     <string name="sk_size_group_spacing">Místo mezi oddíly</string>
     <string name="sk_size_toast_frame">Šířka rámečku</string>
     <string name="sk_backup_open">Export / Import</string>
-    <string name="sk_backup_intro">Přeneste nastavení do jiné instalace: zaškrtněte, co se má vzít, a pak zvolte „Exportovat“ do adresáře záloh, nebo „Importovat“ ze souboru zálohy.</string>
+    <string name="sk_backup_intro">Přeneste knihy a nastavení do jiné instalace: zaškrtněte, co se má vzít, a pak zvolte „Exportovat“ do adresáře záloh, nebo „Importovat“ ze souboru zálohy.</string>
     <string name="sk_backup_dir_label">Adresář záloh</string>
     <string name="sk_backup_dir_unset">Adresář záloh není nastaven – klepnutím jej zvolíte.</string>
     <string name="sk_backup_newest">Poslední záloha: %1$s (%2$s)</string>
@@ -227,7 +227,7 @@
     <string name="sk_diag_notice_refused">Oznámení nejsou této aplikaci povolena, takže v oznamovací oblasti nic neukazuje, že záznam běží.</string>
     <string name="sk_role_field_cursor">Textové pole: kurzor</string>
     <string name="sk_role_selection_handle">Výběr textu: úchyty</string>
-    <string name="sk_backup_cat_app">Nastavení snímání (režim ostření, vzdálenost, světlo)</string>
+    <string name="sk_backup_cat_app">Nastavení aplikace (snímání, export, kontrola textu, přepínače diagnostiky)</string>
     <string name="sk_ui_search_hint">Hledat na této stránce</string>
     <string name="sk_ui_search_clear">Zrušit hledání</string>
     <string name="sk_ui_search_none">Nic nenalezeno.</string>
@@ -581,4 +581,13 @@
     <string name="export_text_layer">Text v PDF k vyhledávání a kopírování</string>
     <string name="export_text_file">Text jako soubor vedle něj</string>
     <string name="export_text_unread">Stránek s dosud nepřečteným textem: %1$d. Do souboru půjdou bez textu.</string>
+    <string name="sk_backup_cat_books">Knihy: snímky, ruční nastavení, opravený text</string>
+    <string name="sk_backup_cat_made">Hotové stránky knih a přečtený text (bez nich se stránky vytvoří znovu)</string>
+    <string name="sk_backup_books_busy">Na některé knize se právě pracuje. Počkejte, až bude hotová.</string>
+    <string name="sk_role_book_size">Kniha: velikost dat</string>
+    <string name="sk_backup_books_added">Přidáno knih: %1$d</string>
+    <string name="sk_backup_books_left">Už existují a zůstaly beze změny: %1$d</string>
+    <string name="sk_backup_copies">Importovat knihy, které už existují, jako kopie</string>
+    <string name="sk_backup_copies_note">Vypnuto: taková kniha se vynechá. Zapnuto: přidá se vedle stávající a v názvu má „ze zálohy“.</string>
+    <string name="sk_backup_copy_name">%1$s (ze zálohy)</string>
 </resources>

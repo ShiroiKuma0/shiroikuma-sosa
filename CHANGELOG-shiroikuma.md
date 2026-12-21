@@ -1,5 +1,28 @@
 # 白い熊 走査 — changelog
 
+## 0.7.0+001 — 2026-12-21
+
+### 白い熊 走査
+
+- 0.7.0+001 (not seen on the device before the build; 白い熊, 2026-12-21):
+  - **The end of an import names the books**, by title: those added, and those that are here already and were left
+    as they are.
+  - **A book that is already here can come in as a copy.** The panel has the switch “Import books that are already
+    here as copies”, off unless switched on: such a book then comes in beside the one here, with “(from the backup)”
+    in its title, and nothing on the phone is overwritten. Renaming a book does not make room for the one in the
+    backup — a book is told by its id, not by its title.
+- 0.7.0+000 (not seen on the device before the build; 白い熊, 2026-12-21):
+  - **A book's row says how much room its data take**, and the line above the list of books what all of them take
+    together. The colour is the new role “Book: size of its data”.
+  - **The books travel in Export / Import**, as two new parts beside the settings, each shown with its size: “The
+    books” — the shots, their small copies, what was set by hand, corrected text, the order of the list — and “The
+    books' pages as made and the text read”, which only goes together with the first; a book taken in without it has
+    its pages made again. An import only adds books: one that is there already is left as it is, and the end says how
+    many were added and how many left. While a backup with books runs, the panel says how far it has come and keeps
+    the screen on; none is started while a book is in work.
+  - The part of the settings also carries the switches of the diagnostics, and its name says what it holds (capture,
+    export, text review, diagnostics switches).
+
 ## 0.6.0+001 — 2026-12-21
 
 ### 白い熊 走査

@@ -175,7 +175,7 @@
     <string name="sk_size_group_spacing">セクション間の余白</string>
     <string name="sk_size_toast_frame">枠の太さ</string>
     <string name="sk_backup_open">保存 / 復元</string>
-    <string name="sk_backup_intro">設定を別のインストール先へ持ち運べます。対象を選び、「保存」で保存先ディレクトリに書き出すか、「復元」で保存ファイルから読み込みます。</string>
+    <string name="sk_backup_intro">本と設定を別のインストール先へ持ち運べます。対象を選び、「保存」で保存先ディレクトリに書き出すか、「復元」で保存ファイルから読み込みます。</string>
     <string name="sk_backup_dir_label">保存先ディレクトリ</string>
     <string name="sk_backup_dir_unset">保存先ディレクトリが設定されていません。タップして選んで下さい。</string>
     <string name="sk_backup_newest">最新の保存：%1$s（%2$s）</string>
@@ -227,7 +227,7 @@
     <string name="sk_diag_notice_refused">このアプリの通知が許可されていないため、記録中であることは通知に表示されません。</string>
     <string name="sk_role_field_cursor">入力欄: カーソル</string>
     <string name="sk_role_selection_handle">文字選択: つまみ</string>
-    <string name="sk_backup_cat_app">撮影の設定（ピントの方式、距離、ライト）</string>
+    <string name="sk_backup_cat_app">アプリの設定（撮影、書き出し、文字の見直し、診断のスイッチ）</string>
     <string name="sk_ui_search_hint">このページを検索</string>
     <string name="sk_ui_search_clear">検索を消去</string>
     <string name="sk_ui_search_none">見つかりませんでした。</string>
@@ -581,4 +581,13 @@
     <string name="export_text_layer">PDFに文字を入れる（検索とコピー用）</string>
     <string name="export_text_file">文字をファイルとしても書き出す</string>
     <string name="export_text_unread">文字をまだ読み取っていないページ: %1$d。文字なしで書き出します。</string>
+    <string name="sk_backup_cat_books">本（撮影、手作業での設定、直した文字）</string>
+    <string name="sk_backup_cat_made">本の作成済みページと読み取った文字（無ければページは作り直されます）</string>
+    <string name="sk_backup_books_busy">本の処理中です。終わるまでお待ちください。</string>
+    <string name="sk_role_book_size">本: データの大きさ</string>
+    <string name="sk_backup_books_added">追加した本：%1$d 冊</string>
+    <string name="sk_backup_books_left">既にあり、そのままにした本：%1$d 冊</string>
+    <string name="sk_backup_copies">既にある本は写しとして取り込む</string>
+    <string name="sk_backup_copies_note">オフ：その本は取り込みません。オン：題名に「保存から」と付けて、今ある本の隣に取り込みます。</string>
+    <string name="sk_backup_copy_name">%1$s（保存から）</string>
 </resources>

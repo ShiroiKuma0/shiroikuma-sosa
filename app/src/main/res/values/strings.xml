@@ -180,7 +180,7 @@
     <string name="sk_size_group_spacing">Space between sections</string>
     <string name="sk_size_toast_frame">Frame width</string>
     <string name="sk_backup_open">Export / Import</string>
-    <string name="sk_backup_intro">Carry the settings to another install: tick what to take, then Export to the backup directory or Import from a backup file.</string>
+    <string name="sk_backup_intro">Carry the books and the settings to another install: tick what to take, then Export to the backup directory or Import from a backup file.</string>
     <string name="sk_backup_dir_label">Backup directory</string>
     <string name="sk_backup_dir_unset">No backup directory set — tap to choose one.</string>
     <string name="sk_backup_newest">Last backup: %1$s (%2$s)</string>
@@ -232,7 +232,7 @@
     <string name="sk_diag_notice_refused">Notifications are not allowed for this app, so nothing in the notification shade shows that a recording is running.</string>
     <string name="sk_role_field_cursor">Text field: cursor</string>
     <string name="sk_role_selection_handle">Text selection: handles</string>
-    <string name="sk_backup_cat_app">The capture settings (focus mode, distance, lamp)</string>
+    <string name="sk_backup_cat_app">The app’s settings (capture, export, text review, diagnostics switches)</string>
     <string name="sk_ui_search_hint">Search this page</string>
     <string name="sk_ui_search_clear">Clear the search</string>
     <string name="sk_ui_search_none">Nothing found.</string>
@@ -586,4 +586,13 @@
     <string name="export_text_layer">Text in the PDF, to search and copy</string>
     <string name="export_text_file">Text as a file beside it</string>
     <string name="export_text_unread">Pages whose text is not read yet: %1$d. They go in without text.</string>
+    <string name="sk_backup_cat_books">The books: shots, what was set by hand, corrected text</string>
+    <string name="sk_backup_cat_made">The books’ pages as made and the text read (without them the pages are made again)</string>
+    <string name="sk_backup_books_busy">A book is in work. Wait until it is finished.</string>
+    <string name="sk_role_book_size">Book: size of its data</string>
+    <string name="sk_backup_books_added">Books added: %1$d</string>
+    <string name="sk_backup_books_left">Already here and left as they are: %1$d</string>
+    <string name="sk_backup_copies">Import books that are already here as copies</string>
+    <string name="sk_backup_copies_note">Off: such a book is left out. On: it comes in beside the one here, marked “from the backup” in its title.</string>
+    <string name="sk_backup_copy_name">%1$s (from the backup)</string>
 </resources>

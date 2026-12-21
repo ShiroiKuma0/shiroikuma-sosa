@@ -101,7 +101,20 @@ In the user-visible text a scan project is a “book” (本).
   in `.log`.
 - State that must survive closing the app — focus mode, distance by hand, lamp — lives in the
   preferences file `shiroikuma_sosa`; the theme's in `shiroikuma_ui`. Both travel in Export /
-  Import. The books themselves do not.
+  Import, and the switches of the diagnostics (`shiroikuma_diag`) with the first.
+- **The books travel in Export / Import too, as two parts** (白い熊, 2026-12-21; `sk/SkBackup`): “The books” —
+  `project.json`, `originals/`, `thumbs/`, `texts/` and the order of the list, what cannot be made again — and “The
+  pages as made” — `pages/` and `work/` —, which only ever goes with the first. A book taken in without its made pages
+  has its records emptied (`pages = "[]"`), so that its pages are made anew. **A restore only adds books**: a book whose
+  id is there already is left as it is — or, with the panel's switch “Import books that are already here as copies”,
+  comes in beside it under an id of its own (the old one with `_`, as a new book's) and a title marked “(from the
+  backup)”; nothing on the phone is ever overwritten. A book's id is its directory's name and never its title: renaming
+  a book does not make room for the one in the backup. The end names the books added and the books left, by title. The books are laid down
+  in `projects/.in/` first and take their places when the file is read whole. Pictures go into the ZIP unpacked
+  (deflate level 0). No backup with books while a book is in work. A new directory of a book must be put into
+  `SkBackup.KEPT` or `SkBackup.MADE`, or it is not carried.
+- **A book's row on the list says how much room its data take** (`ProjectStore.sizes`, `measure`; the role `BOOK_SIZE`),
+  and the line above the list what all books take together.
 - **The pages are made right behind the shots** (白い熊, 2026-12-20): `ShotWriter` tells `Processor`
   of every stored shot. While the camera is open the work must not slow it: one thread of low
   priority, nothing started while a shot is being

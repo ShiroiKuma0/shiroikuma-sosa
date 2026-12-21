@@ -109,6 +109,7 @@ enum class SkRole(val key: String, val group: SkGroup, val default: Int, @String
     BOOK_DATE("book_date", SkGroup.BOOKS, Sk.LIGHT_BLUE, R.string.sk_role_book_date),
     BOOK_SHOTS("book_shots", SkGroup.BOOKS, Sk.GREEN, R.string.sk_role_book_shots),
     BOOK_BLURRED("book_blurred", SkGroup.BOOKS, Sk.RED, R.string.sk_role_book_blurred),
+    BOOK_SIZE("book_size", SkGroup.BOOKS, Sk.VIOLET, R.string.sk_role_book_size),
     BOOK_CAPTURE_ICON("book_capture_icon", SkGroup.BOOKS, Sk.GREEN, R.string.sk_role_book_capture_icon),
 
     // The capture screen

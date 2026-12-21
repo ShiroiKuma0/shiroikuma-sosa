@@ -127,12 +127,25 @@ object ProjectStore {
     /** Deletes a project with everything in it. */
     fun delete(id: String) {
         projects.remove(id)
+        sizes.remove(id)
         order.remove(id)
         dir(id)?.deleteRecursively()
     }
 
     /** How much room a project takes, in bytes. Walks the files: not for the main thread. */
     fun bytes(id: String): Long = dir(id)?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0
+
+    /** The room every book was last found to take ([measure]), by its id: what the list of books shows. */
+    val sizes = mutableStateMapOf<String, Long>()
+
+    /** Measures the room the book [id] takes and keeps it in [sizes]. Walks the files: not for the main thread. */
+    fun measure(id: String) {
+        val bytes = bytes(id)
+        main.post { if (projects.containsKey(id)) sizes[id] = bytes }
+    }
+
+    /** The directory of all books; null when the storage is not there. */
+    fun root(): File? = root
 
     /** Written beside the old file and moved over it, so that a stop in the middle leaves the old one whole. */
     private fun write(project: Project) {
