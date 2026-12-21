@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.6.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.7.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -68,6 +68,11 @@ with it.
   glare.
 - **The camera tells what went wrong.** A blurred shot and a burnt-out one both vibrate twice
   and are taken again with the next press.
+- **The books move with you.** Export / Import carries the settings and, ticked apart, the
+  books themselves — the shots with everything set by hand, and the pages as made — in one
+  file, to another phone or back after a new install. An import never overwrites a book: one
+  that is there already is left alone, or comes in beside it as a copy. Every book says how
+  much room it takes.
 - **Nothing leaves the phone.** The app has no network permission; the models are inside it.
 - **Black and yellow, and every colour and measure adjustable** on the app's UI page. English,
   Japanese and Czech.
