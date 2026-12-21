@@ -1,5 +1,32 @@
 # 白い熊 走査 — changelog
 
+## Unreleased
+
+### 白い熊 走査
+
+- 0.5.1+003 (not seen on the device before the build): **what was read is told by light and shade.** In 0.5.1+002 the
+  frames were yellow lines on white paper and poorly seen (白い熊, 2026-12-21). While a line is picked, a veil now lies
+  over the page except where a line was read: the lines stand white, and whatever the reader missed is print on grey;
+  a line taken out lies under the veil. The picked line's frame and its rings are yellow edged in black. The faint
+  frames of the other lines are gone.
+- 0.5.1+002 (not seen on the device before the build; 白い熊, 2026-12-21), the lines on the whole screen:
+  - **A tap on a line picks it** and no longer opens the box: its frame is shown, what was read of it stands in a label
+    above it — beside it where it runs downwards —, and the frames of all the page's lines are shown faint, so that a
+    missing line and a wrong reading are seen without the keyboard. A line set by hand keeps its own colour. A pencil at
+    the end of the label opens the box for correcting. A tap beside the lines lets go.
+  - **A line the reader missed is added by holding a finger on its place**: a menu offers “Add a line here”, and the
+    app puts the frame there itself — as high as the page's lines, as long as the lines above and below it; a column
+    where the page's lines run downwards — and opens the box. Left empty, the line is gone again.
+  - **A picked line is fitted to its print by a ring at each end**: carried, that end moves — the line becomes longer,
+    shorter, or leans. A line is not carried as a whole, and the reading order is not changed by hand.
+  - **“As read” in “Review the text”**: while a line says something else than was read, a small pill over its beginning
+    — beside its top where it runs downwards — puts back what was read.
+  - A line added or fitted counts as corrected by hand: kept with the page's given text, and gone only with a retake
+    or “Read the text again”.
+- 0.5.1+000 and 0.5.1+001 (delivered, superseded): “Add a line” as a pill and a round button, the frame drawn with a
+  drag; rings and dragging on the open box. In +000 neither rings nor line moved — on the whole screen the pull-up of
+  the pills took every drag up or down first; it now rests while a line is picked or open.
+
 ## 0.5.0+004 — 2026-12-20
 
 ### 白い熊 走査

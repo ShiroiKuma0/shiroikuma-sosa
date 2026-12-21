@@ -180,6 +180,8 @@ internal fun Zoomable(
     picture: ImageBitmap, turn: Int, key: Any, onTap: (() -> Unit)? = null, onZoomed: ((Boolean) -> Unit)? = null,
     /** Told where in the picture a tap fell, as shares of its width and height (a picture not turned only); true where it took the tap. */
     onTapAt: ((Float, Float) -> Boolean)? = null,
+    /** Told where in the picture a finger was held, as shares of its width and height (a picture not turned only). */
+    onLongAt: ((Float, Float) -> Unit)? = null,
     /** Laid over the picture; it is given the way from a place in the picture, in shares, to the place on the screen. */
     over: (@Composable ((Float, Float) -> Offset) -> Unit)? = null,
     /** How far the picture is moved up, in points of the screen — out of the keyboard's way, without changing its size. */
@@ -187,7 +189,7 @@ internal fun Zoomable(
     onSwipe: (Int) -> Unit,
 ) {
     val liftNow by androidx.compose.runtime.rememberUpdatedState(lift)
-    val tapped by androidx.compose.runtime.rememberUpdatedState(onTap); val tappedAt by androidx.compose.runtime.rememberUpdatedState(onTapAt)
+    val tapped by androidx.compose.runtime.rememberUpdatedState(onTap); val tappedAt by androidx.compose.runtime.rememberUpdatedState(onTapAt); val heldAt by androidx.compose.runtime.rememberUpdatedState(onLongAt)
     var space by remember { mutableStateOf(IntSize.Zero) }
     var zoom by remember(key) { mutableFloatStateOf(1f) }
     var offset by remember(key) { mutableStateOf(Offset.Zero) }
@@ -247,8 +249,11 @@ internal fun Zoomable(
                     if (!several && zoom <= 1.01f && kotlin.math.abs(pulled) > far) onSwipe(if (pulled < 0) 1 else -1)
                 }
             }
-            .pointerInput(key, most, fit) {
-                detectTapGestures(onTap = { at ->
+            .pointerInput(key, most, fit, onLongAt != null) {
+                detectTapGestures(onLongPress = if (onLongAt == null) null else { at ->
+                    val k = fit * zoom
+                    if (turn == 0 && k > 0) heldAt?.invoke((at.x - size.width / 2f - offset.x) / k / picture.width + 0.5f, (at.y + liftNow - size.height / 2f - offset.y) / k / picture.height + 0.5f)
+                }, onTap = { at ->
                     val k = fit * zoom
                     val u = (at.x - size.width / 2f - offset.x) / k / picture.width + 0.5f; val v = (at.y + liftNow - size.height / 2f - offset.y) / k / picture.height + 0.5f
                     if (!(turn == 0 && k > 0 && tappedAt?.invoke(u, v) == true)) tapped?.invoke()

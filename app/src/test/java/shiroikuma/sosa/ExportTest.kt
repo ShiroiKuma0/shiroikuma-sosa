@@ -224,6 +224,40 @@ class ExportTest {
     }
 
     @Test
+    fun aLineAddedOrMovedByHandLiesWhereItWasDrawn() {
+        val dir = java.nio.file.Files.createTempDirectory("texts").toFile(); java.io.File(dir, "work").mkdirs()
+        val whole = java.io.File(dir, "work/0001_L.bw.png").also { it.writeBytes(ByteArray(10)) }
+        val T = shiroikuma.sosa.work.Texts
+        val drawn = floatArrayOf(0.2f, 0.3f, 0.7f, 0.3f, 0.7f, 0.34f, 0.2f, 0.34f)
+        for (turn in 0..3) for (tilt in listOf(0, 15)) {
+            T.forget(whole)
+            val (tw, th) = if (turn % 2 == 1) 2000 to 1000 else 1000 to 2000
+            T.file(whole).writeText(org.json.JSONObject().put("of", T.mark(whole, turn, "")).put("turn", turn).put("width", tw).put("height", th)
+                .put("lines", org.json.JSONArray()
+                    .put(org.json.JSONObject().put("t", "above").put("u", false).put("q", org.json.JSONArray(listOf(100, 200, 500, 200, 500, 260, 100, 260))))
+                    .put(org.json.JSONObject().put("t", "below").put("u", false).put("q", org.json.JSONArray(listOf(100, 1500, 500, 1500, 500, 1560, 100, 1560))))).toString())
+            val page = shiroikuma.sosa.process.PageRecord("L", intArrayOf(0, 0, 1, 1), 0.0, done = true, cut = intArrayOf(40, 60, 960, 1900))
+            val fix = shiroikuma.sosa.process.Fix("0001.jpg", 0, "L", turn = turn, tilt = tilt)
+            val before = T.placed(whole, page, fix, "").size
+            val at = T.add(whole, page, fix, drawn, false)
+            assertTrue(at >= 0)
+            var l = T.placed(whole, page, fix, "").single { it.index == at }
+            for (i in 0 until 8) assertEquals("turn $turn tilt $tilt corner $i", drawn[i], l.said.quad[i], 2e-3f)
+            assertTrue(l.laid); assertEquals("", l.said.text)
+            // said, it stays and goes into the text; left empty, it is gone again
+            assertTrue(T.set(whole, at, "new", false)); assertEquals(before + 1, T.said(whole, page, fix, "").size)
+            val there = T.placed(whole, page, fix, "").single { it.said.text == "new" }
+            val to = FloatArray(8) { drawn[it] + 0.05f }
+            assertTrue(T.move(whole, page, fix, there.index, to))
+            l = T.placed(whole, page, fix, "").single { it.said.text == "new" }
+            for (i in 0 until 8) assertEquals(to[i], l.said.quad[i], 2e-3f)
+            assertTrue(T.set(whole, l.index, "", false)); assertEquals(before, T.placed(whole, page, fix, "").size)
+            // nothing by hand any more: the page is one that is read again
+            assertTrue(!T.given(whole).isFile)
+        }
+    }
+
+    @Test
     fun aLineReadOnTheWholePictureLiesRightInTheFinishedPage() {
         val dir = java.nio.file.Files.createTempDirectory("texts").toFile()
         val whole = java.io.File(dir, "0001_L.bw.png").also { it.writeBytes(ByteArray(10)) }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Visibility
@@ -142,10 +144,53 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     fun keep() {
         val at = line; val of = lineOf; val gone = out; val text = draft.replace("\n", " ").let { if (gone && it.isBlank()) was?.first ?: it else it }
         line = -1; lineOf = null
-        if (at >= 0 && of != null && (text to gone) != was) scope.launch { withContext(Dispatchers.IO) { Texts.set(of, at, text, gone) }; Processor.texts() }
+        // a line that says nothing is told too: one added by hand and left empty is gone with it
+        if (at >= 0 && of != null && ((text to gone) != was || text.isBlank())) scope.launch { withContext(Dispatchers.IO) { Texts.set(of, at, text, gone) }; Processor.texts() }
     }
     fun open(l: Texts.Placed) { keep(); line = l.index; lineOf = whole; draft = l.said.text; out = l.gone; was = l.said.text to l.gone }
     LaunchedEffect(page.key, Full.on) { keep() }
+    // A tap on a line picks it (白い熊, 2026-12-21): its frame, what it says above it, and the frames of all the page's
+    // lines, faint — to see what was read without the keyboard. The pencil beside what it says opens the box.
+    var picked by remember(page.key) { mutableStateOf(-1) }
+    LaunchedEffect(Full.on) { if (!Full.on) picked = -1 }
+    // the picked line's frame while an end of it is carried, until the page's text says the same
+    var moved by remember(picked) { mutableStateOf<FloatArray?>(null) }
+    LaunchedEffect(placed) { moved = null }
+    /** The line at this place of the page, in shares: of several, the smallest. */
+    fun lineAt(u: Float, v: Float): Texts.Placed? =
+        placed.filter { l -> val q = l.said.quad; val xs = listOf(q[0], q[2], q[4], q[6]); val ys = listOf(q[1], q[3], q[5], q[7]); u >= xs.min() - 0.004f && u <= xs.max() + 0.004f && v >= ys.min() - 0.003f && v <= ys.max() + 0.003f }
+            .minByOrNull { l -> val q = l.said.quad; (maxOf(q[0], q[2], q[4], q[6]) - minOf(q[0], q[2], q[4], q[6])) * (maxOf(q[1], q[3], q[5], q[7]) - minOf(q[1], q[3], q[5], q[7])) }
+    // A line the reader missed: a finger held on a place without a line asks whether one is to be added there.
+    var asked by remember(page.key) { mutableStateOf<Pair<Float, Float>?>(null) }
+    val addFailed = stringResource(R.string.page_text_add_failed)
+    /** Adds a line at this place: as high as the page's lines are, as long as the lines above and below it — a column, where the page's lines run downwards — and opens it. */
+    fun addAt(u: Float, v: Float) {
+        val of = whole ?: return; val record = p ?: return; val fix = page.fix
+        fun xs(l: Texts.Placed) = (0 until 4).map { l.said.quad[2 * it] }
+        fun ys(l: Texts.Placed) = (0 until 4).map { l.said.quad[2 * it + 1] }
+        val downwards = placed.count { it.said.upright } * 2 > placed.size
+        val like = placed.filter { it.said.upright == downwards && !it.gone }
+        val quad = if (!downwards) {
+            val high = like.map { ys(it).max() - ys(it).min() }.sorted().let { if (it.isEmpty()) 0.02f else it[it.size / 2] }.coerceIn(0.004f, 0.5f)
+            val over = like.filter { u >= xs(it).min() && u <= xs(it).max() }
+            val beside = listOfNotNull(over.filter { ys(it).max() <= v }.maxByOrNull { ys(it).max() }, over.filter { ys(it).min() >= v }.minByOrNull { ys(it).min() })
+            val x0 = beside.minOfOrNull { xs(it).min() } ?: (u - 0.2f).coerceAtLeast(0.02f); val x1 = beside.maxOfOrNull { xs(it).max() } ?: (u + 0.2f).coerceAtMost(0.98f)
+            val y0 = (v - high / 2).coerceIn(0f, 1f - high)
+            floatArrayOf(x0, y0, x1, y0, x1, y0 + high, x0, y0 + high)
+        } else {
+            val wide = like.map { xs(it).max() - xs(it).min() }.sorted().let { if (it.isEmpty()) 0.03f else it[it.size / 2] }.coerceIn(0.004f, 0.5f)
+            val over = like.filter { v >= ys(it).min() && v <= ys(it).max() }
+            val beside = listOfNotNull(over.filter { xs(it).max() <= u }.maxByOrNull { xs(it).max() }, over.filter { xs(it).min() >= u }.minByOrNull { xs(it).min() })
+            val y0 = beside.minOfOrNull { ys(it).min() } ?: (v - 0.2f).coerceAtLeast(0.02f); val y1 = beside.maxOfOrNull { ys(it).max() } ?: (v + 0.2f).coerceAtMost(0.98f)
+            val x0 = (u - wide / 2).coerceIn(0f, 1f - wide)
+            floatArrayOf(x0, y0, x0 + wide, y0, x0 + wide, y1, x0, y1)
+        }
+        keep()
+        scope.launch {
+            val i = withContext(Dispatchers.IO) { Texts.add(of, record, fix, quad, downwards) }
+            if (i >= 0) { Processor.texts(); picked = i; line = i; lineOf = of; draft = ""; out = false; was = "" to false } else SkToast.show(addFailed)
+        }
+    }
     var forgetting by remember { mutableStateOf(false) }
     // “Review the text”: the page over what was read of it. It stays open from page to page.
     var reviewing by remember { mutableStateOf(false) }
@@ -169,7 +214,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     // A tool — the cut, the erasing — has the whole screen for its picture, whatever the view was before; it goes back to that.
     val tool = editing || erasing || toning || reviewing
     var wasFull by remember { mutableStateOf(false) }
-    fun begin(which: Int) { wasFull = Full.on; Full.on = true; when (which) { 1 -> erasing = true; 2 -> toning = true; 3 -> reviewing = true; else -> editing = true } }
+    fun begin(which: Int) { picked = -1; wasFull = Full.on; Full.on = true; when (which) { 1 -> erasing = true; 2 -> toning = true; 3 -> reviewing = true; else -> editing = true } }
     fun end() { keep(); editing = false; erasing = false; toning = false; reviewing = false; Full.on = wasFull }
     // What the page is now: a text page, or a colour page kept in colour or in grey.
     val grey = p?.colour == true && (page.fix?.kind == Fix.GREY || (page.fix?.kind.isNullOrEmpty() && p.grey))
@@ -187,6 +232,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     var drawer by remember { mutableStateOf(false) }
     var zoomed by remember(page.key) { mutableStateOf(false) }
     BackHandler(enabled = full) { if (drawer) drawer = false else Full.on = false }
+    BackHandler(enabled = picked >= 0 && line < 0) { picked = -1 }
     BackHandler(enabled = line >= 0) { keep() }
     if (forgetting && whole != null) shiroikuma.sosa.sk.SkDialog(
         onDismiss = { forgetting = false }, title = stringResource(R.string.text_read_again_title), icon = Icons.Rounded.RestartAlt, warns = true,
@@ -234,14 +280,29 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                     shown, 0, file.path, onTap = { if (line >= 0) keep() else Full.on = !Full.on }, onZoomed = { zoomed = it }, lift = lift,
                     // A line is opened only on the whole screen (白い熊, 2026-12-20): beside the grid a tap, wherever it falls, gives the page the whole screen.
                     onTapAt = if (!Full.on) null else { u, v ->
-                        // the line under the finger: of several, the smallest
-                        val hit = placed.filter { l -> val q = l.said.quad; val xs = listOf(q[0], q[2], q[4], q[6]); val ys = listOf(q[1], q[3], q[5], q[7]); u >= xs.min() - 0.004f && u <= xs.max() + 0.004f && v >= ys.min() - 0.003f && v <= ys.max() + 0.003f }
-                            .minByOrNull { l -> val q = l.said.quad; (maxOf(q[0], q[2], q[4], q[6]) - minOf(q[0], q[2], q[4], q[6])) * (maxOf(q[1], q[3], q[5], q[7]) - minOf(q[1], q[3], q[5], q[7])) }
-                        if (hit != null && hit.index != line) { open(hit); true } else hit != null
+                        val hit = lineAt(u, v)
+                        when {
+                            hit != null -> { if (hit.index != line) { keep(); picked = hit.index }; true }
+                            // beside the lines: what is picked is let go
+                            picked >= 0 || line >= 0 -> { keep(); picked = -1; true }
+                            else -> false
+                        }
                     },
+                    onLongAt = if (!Full.on || whole == null || said == null || tag == Texts.NONE) null else { u, v -> if (u in 0f..1f && v in 0f..1f && lineAt(u, v) == null) { keep(); asked = u to v } },
                     over = { at ->
                         LineMarks(placed, at)
-                        placed.firstOrNull { it.index == line && lineOf == whole }?.let { l ->
+                        val inBox = placed.firstOrNull { it.index == line && lineOf == whole }
+                        // as an end of it is carried, the line stands where the finger has it
+                        val chosen = placed.firstOrNull { it.index == picked }?.let { read -> moved?.let { q -> Texts.Placed(read.index, shiroikuma.sosa.export.Export.Said(q, read.said.upright, read.said.text), read.read, read.sure, read.gone, true) } ?: read }
+                        if (Full.on && (chosen != null || inBox != null)) LineFrames(placed, at, chosen ?: inBox)
+                        if (Full.on && chosen != null && inBox == null) {
+                            if (p != null && whole != null) LineHandles(chosen.said.quad, chosen.said.upright, at, { moved = it }) {
+                                val q = moved; val fix = page.fix; val index = chosen.index
+                                if (q != null) scope.launch { withContext(Dispatchers.IO) { Texts.move(whole, p, fix, index, q) }; Processor.texts() }
+                            }
+                            LineLabel(chosen, at) { open(chosen) }
+                        }
+                        inBox?.let { l ->
                             if (Full.on) {
                                 // out of the keyboard's way: the line, and its box where that stands beside it
                                 val q = l.said.quad; val floor = (viewHigh - keyboard).toFloat()
@@ -249,6 +310,14 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                                 val want = if (keyboard <= 0) 0f else maxOf(0f, (if (l.said.upright) top + boxRoom else bottom + 12f) - floor)
                                 if (want != lift) androidx.compose.runtime.SideEffect { lift = want }
                                 LineBox(l, at, draft, out, { draft = it }, { out = it }, floor = floor) { keep() }
+                            }
+                        }
+                        asked?.let { (u, v) ->
+                            val here = at(u, v)
+                            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(here.x.toInt(), here.y.toInt()) }) {
+                                shiroikuma.sosa.sk.SkMenu(true, { asked = null }) {
+                                    shiroikuma.sosa.sk.SkMenuItem(stringResource(R.string.page_text_add), { asked = null; addAt(u, v) }, icon = Icons.Rounded.PostAdd, tint = SkRole.PAGE_HAND)
+                                }
                             }
                         }
                     },
@@ -357,7 +426,8 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         }
         toning -> ToolSpace(modifier, view, controls) { ToneScales(look, text = p?.colour != true, grey = grey) { look = it } }
         tool -> ToolSpace(modifier, view, controls)
-        full -> PullUp(drawer, { drawer = it }, modifier, enabled = !zoomed, bottom = { Column(Modifier.fillMaxWidth().background(SkUi.color(SkRole.GROUND))) { commands() } }) { view(Modifier.fillMaxSize()) }
+        // while a line is picked or open the fingers are the line's: the pills are not pulled up
+        full -> PullUp(drawer, { drawer = it }, modifier, enabled = !zoomed && line < 0 && picked < 0, bottom = { Column(Modifier.fillMaxWidth().background(SkUi.color(SkRole.GROUND))) { commands() } }) { view(Modifier.fillMaxSize()) }
         else -> Column(modifier.background(SkUi.color(SkRole.GROUND))) { view(Modifier.fillMaxWidth().weight(1f)); commands() }
     }
 }

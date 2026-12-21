@@ -83,7 +83,7 @@ object Texts {
     fun kept(whole: File): Kept? = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines")
         var there = 0; var hand = 0
-        for (i in 0 until (all?.length() ?: 0)) { val l = all!!.optJSONObject(i) ?: continue; if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o")) hand++ }
+        for (i in 0 until (all?.length() ?: 0)) { val l = all!!.optJSONObject(i) ?: continue; if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o") || l.has("n") || l.has("p")) hand++ }
         Kept(o.optString("language"), there, o.optLong("ms"), o.optString("error"), hand)
     }.getOrNull()
 
@@ -108,26 +108,108 @@ object Texts {
      * Keeps the page's text as corrected by hand: [texts] is what each of its lines says now, [gone] the lines taken out.
      * It becomes the page's given text — never read over, and what the export writes. A line remembers what was read of
      * it, so that it can be put back; a page with nothing corrected any more goes back to being a page that is read
-     * (unless its text came with a PDF, which stays given). False where there is no text to correct.
+     * (unless its text came with a PDF, which stays given). False where there is no text to correct. A line added by hand
+     * ([add]) that says nothing, or is taken out, is gone for good.
      */
-    fun correct(whole: File, texts: List<String>, gone: Set<Int>): Boolean = runCatching {
+    @Synchronized fun correct(whole: File, texts: List<String>, gone: Set<Int>): Boolean = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return false
         if (all.length() != texts.size) return false
-        var hand = false
         for (i in 0 until all.length()) {
             val l = all.getJSONObject(i); val read = if (l.has("o")) l.optString("o") else l.optString("t"); val now = texts[i].replace('\n', ' ')
             l.put("t", now); if (now != read) l.put("o", read) else l.remove("o")
             if (i in gone) l.put("x", true) else l.remove("x")
-            if (l.has("o") || l.has("x")) hand = true
         }
+        val stay = JSONArray()
+        for (i in 0 until all.length()) { val l = all.getJSONObject(i); if (!(l.optBoolean("n") && (l.has("x") || l.optString("t").isBlank()))) stay.put(l) }
+        o.put("lines", stay)
+        keepGiven(whole, o, stay)
+    }.getOrDefault(false)
+
+    /**
+     * Writes [o] with its lines [all] as the page's given text, marked as set by hand — or throws the given text away where
+     * nothing is set by hand any more and the text did not come with a PDF: the page is then one that is read. By hand is a
+     * line corrected (`o`: what was read), taken out (`x`), added (`n`) or moved (`p`: where it was read).
+     */
+    private fun keepGiven(whole: File, o: JSONObject, all: JSONArray): Boolean {
+        var hand = false
+        for (i in 0 until all.length()) { val l = all.getJSONObject(i); if (l.has("o") || l.has("x") || l.has("n") || l.has("p")) hand = true }
         val to = given(whole); val came = o.optBoolean("given") && !o.optBoolean("hand")
         if (!hand && !came) { to.delete(); return true }
         o.put("given", true); if (!came) o.put("hand", true)
-        to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(o.toString()); tmp.renameTo(to)
+        to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(o.toString()); return tmp.renameTo(to)
+    }
+
+    /**
+     * The way back of [placed]: the corners [quad] of a line in the finished page, in shares, as they lie in the picture the
+     * page's text was read on. A change to [placed] must be made here too. Null where the text says nothing of its picture.
+     */
+    private fun back(o: JSONObject, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, quad: FloatArray): JSONArray? {
+        val t = o.optInt("turn") % 4; val f = (fix?.turn ?: 0) % 4; val tw = o.optInt("width"); val th = o.optInt("height")
+        if (tw <= 0 || th <= 0 || quad.size != 8) return null
+        val w = if (t % 2 == 0) tw else th; val h = if (t % 2 == 0) th else tw
+        var cut = p.cut ?: intArrayOf(0, 0, w, h)
+        if (p.colour) { val x0 = cut[0].coerceIn(0, w - 1); val y0 = cut[1].coerceIn(0, h - 1); cut = intArrayOf(x0, y0, x0 + (cut[2] - x0).coerceIn(1, w - x0), y0 + (cut[3] - y0).coerceIn(1, h - y0)) }
+        val cw = (cut[2] - cut[0]).coerceAtLeast(1).toDouble(); val ch = (cut[3] - cut[1]).coerceAtLeast(1).toDouble()
+        val angle = Math.toRadians(-(fix?.tilt ?: 0) / 10.0); val ca = Math.cos(angle); val sa = Math.sin(angle); val cx = w / 2.0; val cy = h / 2.0
+        val out = JSONArray()
+        for (k in 0 until 4) {
+            val fx = quad[2 * k].toDouble(); val fy = quad[2 * k + 1].toDouble()
+            // out of the finished page's quarter turn, into the cut
+            val (xc, yc) = when (f) { 1 -> fy * cw to ch - 1 - fx * ch; 2 -> cw - 1 - fx * cw to ch - 1 - fy * ch; 3 -> cw - 1 - fy * cw to fx * ch; else -> fx * cw to fy * ch }
+            val xt = xc + cut[0] - cx; val yt = yc + cut[1] - cy
+            // back out of the fine turn
+            val x0 = ca * xt - sa * yt + cx; val y0 = sa * xt + ca * yt + cy
+            // into the quarter turn the text was read in
+            val (x, y) = when (t) { 1 -> h - 1 - y0 to x0; 2 -> w - 1 - x0 to h - 1 - y0; 3 -> y0 to w - 1 - x0; else -> x0 to y0 }
+            out.put(Math.round(x * 10) / 10.0).put(Math.round(y * 10) / 10.0)
+        }
+        return out
+    }
+
+    /**
+     * A line the reader missed, added by hand: its four corners [quad] in the finished page, in shares (upper left, upper
+     * right, lower right, lower left), and whether it runs downwards. It says nothing yet, and goes into the text beside
+     * the line nearest to it — behind it where it lies further on in the reading. Its place among the lines, as [lines]
+     * counts; below 0 where the page has no text to add to.
+     */
+    @Synchronized fun add(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, quad: FloatArray, upright: Boolean): Int = runCatching {
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return -1
+        val q = back(o, p, fix, quad) ?: return -1
+        fun middle(a: JSONArray, i: Int) = (0 until 4).sumOf { a.optDouble(2 * it + i) } / 4
+        fun reach(a: JSONArray, i: Int) = (0 until 4).maxOf { a.optDouble(2 * it + i) } - (0 until 4).minOf { a.optDouble(2 * it + i) }
+        val mx = middle(q, 0); val my = middle(q, 1)
+        var near = -1; var least = Double.MAX_VALUE
+        for (i in 0 until all.length()) {
+            val a = all.getJSONObject(i).optJSONArray("q")?.takeIf { it.length() == 8 } ?: continue
+            val d = Math.hypot(middle(a, 0) - mx, middle(a, 1) - my); if (d < least) { least = d; near = i }
+        }
+        var at = 0
+        if (near >= 0) {
+            val a = all.getJSONObject(near).getJSONArray("q"); val nx = middle(a, 0); val ny = middle(a, 1)
+            // along: on the nearest line's level it is behind it where it lies to its right, else where it lies below;
+            // downwards: in its column where it lies below, else where it lies to its left
+            val behind = if (upright) (if (Math.abs(mx - nx) <= 0.5 * reach(a, 0)) my > ny else mx < nx) else (if (Math.abs(my - ny) <= 0.5 * reach(a, 1)) mx > nx else my > ny)
+            at = if (behind) near + 1 else near
+        }
+        val line = JSONObject().put("t", "").put("u", upright).put("n", true).put("q", q)
+        val next = JSONArray()
+        for (i in 0 until all.length()) { if (i == at) next.put(line); next.put(all.get(i)) }
+        if (at >= all.length()) next.put(line)
+        o.put("lines", next)
+        if (keepGiven(whole, o, next)) at else -1
+    }.getOrDefault(-1)
+
+    /** The line at [index] laid elsewhere by hand: its four corners [quad] in the finished page, in shares. Where it was read is remembered. */
+    @Synchronized fun move(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, index: Int, quad: FloatArray): Boolean = runCatching {
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return false
+        val l = all.optJSONObject(index) ?: return false; val q = back(o, p, fix, quad) ?: return false
+        if (!l.has("p") && !l.optBoolean("n")) l.put("p", l.optJSONArray("q"))
+        l.put("q", q)
+        keepGiven(whole, o, all)
     }.getOrDefault(false)
 
     /** Throws away the text given for the page — corrected by hand, or come with a PDF: the page is one that is read again. */
-    fun forget(whole: File) { given(whole).delete() }
+    @Synchronized fun forget(whole: File) { given(whole).delete() }
 
     /** Reads the page of [whole] and keeps what it says. A page that cannot be read is kept as such, so that it is not tried for ever. */
     fun read(reader: Reader, whole: File, turn: Int, tag: String, breath: () -> Unit = { Breath.take() }): Kept {
@@ -164,7 +246,7 @@ object Texts {
      * A line as it lies in the finished page ([said]), with its place among the page's lines ([index], as [lines] and
      * [correct] count), what was read of it, how sure the reader was, and whether it is taken out of the text.
      */
-    class Placed(val index: Int, val said: shiroikuma.sosa.export.Export.Said, val read: String, val sure: Double, val gone: Boolean)
+    class Placed(val index: Int, val said: shiroikuma.sosa.export.Export.Said, val read: String, val sure: Double, val gone: Boolean, /** Added or moved by hand. */ val laid: Boolean = false)
 
     /** One line of the page's text set by hand: what it says now, and whether it is taken out. See [correct]. */
     fun set(whole: File, index: Int, text: String, gone: Boolean): Boolean {
@@ -208,7 +290,7 @@ object Texts {
             if (mx < cut[0] || mx > cut[2] || my < cut[1] || my > cut[3]) continue
             if (kept != null && (my < kept[1] || my > kept[3])) continue
             if (fix?.erase?.any { ux >= it[0] && ux <= it[2] && uy >= it[1] && uy <= it[3] } == true) continue
-            out += Placed(i, shiroikuma.sosa.export.Export.Said(quad, l.optBoolean("u"), l.optString("t")), if (l.has("o")) l.optString("o") else l.optString("t"), l.optDouble("s", 1.0), l.optBoolean("x"))
+            out += Placed(i, shiroikuma.sosa.export.Export.Said(quad, l.optBoolean("u"), l.optString("t")), if (l.has("o")) l.optString("o") else l.optString("t"), l.optDouble("s", 1.0), l.optBoolean("x"), l.has("n") || l.has("p"))
         }
         out
     }.getOrDefault(emptyList())

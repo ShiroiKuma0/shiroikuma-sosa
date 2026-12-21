@@ -572,6 +572,9 @@
     <string name="text_read_again_ask">What was corrected by hand, or came with the PDF, is thrown away, and the page is read anew.</string>
     <string name="page_text_again">Read the text again</string>
     <string name="page_text_review">Review the text</string>
+    <string name="page_text_add">Add a line here</string>
+    <string name="text_correct">Correct the line</string>
+    <string name="page_text_add_failed">The line could not be added.</string>
     <string name="page_language">Language</string>
     <string name="pages_language">Language (%1$d)</string>
     <string name="page_text">%1$s, lines: %2$d</string>

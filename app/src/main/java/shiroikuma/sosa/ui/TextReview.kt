@@ -54,6 +54,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -142,7 +144,7 @@ fun TextReview(
     // read from the right: the sheet begins at its right edge
     LaunchedEffect(across, base > 0f, narrow) { if (across && base > 0f && zoom == 1f && open < 0) off = Offset(minOf(0f, narrow - pw * base), 0f) }
     // The line being corrected stays in sight below, with room for its box over it; the sheet moves, its size stays.
-    val room = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+    val room = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
     LaunchedEffect(open, lower.height, s) {
         val l = chosen ?: return@LaunchedEffect
         if (lower.height <= 0) return@LaunchedEffect
@@ -181,7 +183,7 @@ fun TextReview(
                     val top = minOf(q[1], q[3], q[5], q[7]) * ph * s + off.y; val bottom = maxOf(q[1], q[3], q[5], q[7]) * ph * s + off.y
                     if (bottom < 0 || top > size.height || right < 0 || left > size.width || l.said.text.isEmpty() || l.index == open) continue
                     val colour = if (l.gone) faint else ink; val struck = if (l.gone) TextDecoration.LineThrough else null
-                    val mark = when { l.gone || l.said.text != l.read -> hand; l.sure < Texts.DOUBT -> doubt; else -> null }
+                    val mark = when { l.gone || l.laid || l.said.text != l.read -> hand; l.sure < Texts.DOUBT -> doubt; else -> null }
                     if (l.said.upright) {
                         // a line that runs downwards: its letters one under the other, over the line's whole length
                         val letters = l.said.text.length; val each = (bottom - top) / letters; val letter = minOf((right - left) * 0.72f, each * 0.95f).coerceAtLeast(3f)
@@ -218,6 +220,19 @@ fun TextReview(
                     else if (!l.said.upright) when (e.key) { Key.DirectionUp -> step(-1); Key.DirectionDown -> step(1); else -> false }
                     else when (e.key) { Key.DirectionLeft -> step(1); Key.DirectionRight -> step(-1); else -> false }
                 }
+                // “As read” beside the line while it says something else than was read (白い熊, 2026-12-21): over its beginning
+                // where it runs along, beside its top where it runs downwards.
+                val fieldX = left.coerceIn(0f, maxOf(0f, lower.width - (right - left) - 2 * edge))
+                if (draft != l.read) shiroikuma.sosa.sk.SkPill(
+                    androidx.compose.ui.res.stringResource(shiroikuma.sosa.R.string.text_as_read),
+                    Modifier.layout { measurable, c ->
+                        val pill = measurable.measure(androidx.compose.ui.unit.Constraints()); val gap = 4.dp.roundToPx()
+                        val px = if (!l.said.upright) (fieldX - edge).toInt() else if (right + edge + gap + pill.width <= lower.width) (right + edge).toInt() + gap else (left - edge).toInt() - gap - pill.width
+                        val py = if (l.said.upright) (top - edge).toInt() else (top - edge).toInt() - gap - pill.height
+                        layout(c.maxWidth, c.maxHeight) { pill.place(px.coerceAtLeast(0), py.coerceAtLeast(0)) }
+                    },
+                    icon = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Undo, textSize = SkUi.size(shiroikuma.sosa.sk.SkSize.NOTE_SIZE).sp,
+                ) { onDraft(l.read); onOut(l.read.isBlank()) }
                 if (l.said.upright) {
                     // downwards: a field one letter wide, in which every letter takes a row of its own
                     val letters = maxOf(1, l.said.text.length); val each = (bottom - top) / letters; val letter = minOf((right - left) * 0.72f, each * 0.95f).coerceAtLeast(3f)
@@ -231,7 +246,7 @@ fun TextReview(
                     )
                 } else {
                     val letter = ((bottom - top) * 0.6f).coerceAtLeast(with(density) { 12.sp.toPx() })
-                    val x = left.coerceIn(0f, maxOf(0f, lower.width - (right - left) - 2 * edge))
+                    val x = fieldX
                     BasicTextField(
                         draft, change,
                         Modifier.offset { IntOffset((x - edge).toInt(), (top - edge).toInt()) }

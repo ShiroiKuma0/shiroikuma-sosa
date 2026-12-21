@@ -33,9 +33,9 @@ next one starts; `CHANGELOG-shiroikuma.md` says which stages are in.
   the counter (白い熊, 2026-12-20: “we stay at 0.0.0 until I decide on a first /p - you don't have
   to ask me about versions till then, we'll just keep bumping the +000”); the first “/p” came on
   2026-12-20 and released `0.0.0+033`, so that time is over. `0.1.0+000` (code 1) and `0.1.0+001`
-  (code 5) were built against this and stay in `~/tmp`. `gradle.properties` holds `APP_VERSION` (it moves only on 白い熊's
+  (code 5) were built against this; neither file is in `~/tmp` any more (the directory was emptied on 2026-12-20, not by this chat). `gradle.properties` holds `APP_VERSION` (it moves only on 白い熊's
   word; it starts at `0.0.0` — 白い熊, 2026-12-20: “It must start at 0.0.0+000”. The first build was
-  mis-numbered `0.1.0+000`, version code 1, and stays in `~/tmp`; `0.0.0+000` is code 2), `BUILD_NUMBER` (the `+NNN` of the next build, back to
+  mis-numbered `0.1.0+000`, version code 1; `0.0.0+000` is code 2), `BUILD_NUMBER` (the `+NNN` of the next build, back to
   0 whenever `APP_VERSION` rises) and `FORK_VERSION_CODE` (one higher per build, never reset).
 - Build, sign, copy to `~/tmp` and raise the counters:
   `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew buildFork < /dev/null`
@@ -358,7 +358,18 @@ In the user-visible text a scan project is a “book” (本).
   text, as a field at its own place — never the box of the whole screen; emptied, the line is taken out; the arrow keys lead to the
   line before and after. Every line in sight there is a place of its own that takes the tap (`places`) — worked out
   from the tap's place on the half, a tap opened a line one or two below (0.5.0+002, +003; the cause was not found). **The window is `adjustResize`**: without a rule the system pushed the whole screen up over the
-  app's own room for the keyboard, and taps fell two lines off (0.5.0+002). The red mark
+  app's own room for the keyboard, and taps fell two lines off (0.5.0+002). **On the whole screen a tap picks a
+  line** (0.5.1+002; 白い熊, 2026-12-21: to see what was read “without getting into the edit mode unnecessarily”): its frame,
+  what it says in a label above it (`LineLabel`), and a veil over all of the page that was not read (`LineFrames`; never
+  yellow lines alone on the white paper — 0.5.1+002 had them, poorly seen; the picked frame is yellow edged in black); the pencil on the label opens
+  the box. A finger held on a place without a line offers “Add a line here”, and the app places the frame itself
+  (`PagePane.addAt`); the rings at a picked line's ends fit it to its print (`LineHandles`). No carrying of a whole line and
+  no reordering by hand — 白い熊 dropped both as unneeded. While a line is picked or open the pull-up of the pills rests: it
+  sees every drag up or down before the page does (`verticalDrag`, the initial pass). (`Texts.add`, `Texts.move`:) its
+  frame comes in shares of the finished page and goes back into the picture the text was read on through `Texts.back`,
+  the way back of `Texts.placed` — a change to one is made in the other (unit test
+  `aLineAddedOrMovedByHandLiesWhereItWasDrawn`). An added line is `n`, a moved one remembers where it was read as `p`;
+  an added line left empty or taken out is dropped by `Texts.correct`. The red mark
   (`Texts.DOUBT`, the reader's own sureness under 0.97) is a weak guide: the reader is sure of most of its mistakes.
 - **The Latin recogniser is PP-OCRv6 small with its convolutions in 8 bit** (`assets/ocr/latin.onnx`, 13 MB; made by
   `.scratch/ocr/light.py` and the lines after it in the plan: opset 13, `quantize_static`, QDQ, per channel, `Conv`

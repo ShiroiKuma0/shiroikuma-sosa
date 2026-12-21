@@ -107,6 +107,15 @@ fun FullButton(modifier: Modifier = Modifier) {
     )
 }
 
+/** A round button on a picture, as [FullButton] is one: [icon], said as [label]; [on] shows it at work. */
+@Composable
+fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit) {
+    Icon(
+        icon, label, tint = SkUi.color(if (on) SkRole.PAGE_HAND else SkRole.ICON_BUTTON),
+        modifier = modifier.padding(8.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)).skIconFrame().clip(CircleShape).clickable(onClick = onClick).padding(8.dp).size(24.dp),
+    )
+}
+
 /** The small upright copies of the shots, kept in memory up to a fixed size. */
 object Pictures {
     private val thumbs = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {

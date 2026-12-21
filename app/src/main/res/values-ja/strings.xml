@@ -567,6 +567,9 @@
     <string name="text_read_again_ask">手で直した文字や PDF に付いていた文字は破棄され、ページを読み直します。</string>
     <string name="page_text_again">文字を読み直す</string>
     <string name="page_text_review">文字を見直す</string>
+    <string name="page_text_add">ここに行を足す</string>
+    <string name="text_correct">行を直す</string>
+    <string name="page_text_add_failed">行を足せませんでした。</string>
     <string name="page_language">言語</string>
     <string name="pages_language">言語（%1$d）</string>
     <string name="page_text">%1$s・%2$d 行</string>
