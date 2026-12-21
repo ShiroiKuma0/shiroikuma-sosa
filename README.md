@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.5.0+004`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.5.1+003`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -55,11 +55,14 @@ with it.
   its print is; it can also be written as a text file beside it, in paragraphs.
 - **A round of export and import loses nothing — the text neither.** A PDF of this app's
   making comes back in with its text, and written again it is the same file.
-- **Corrections on the page itself.** Tap a line on the page and correct it in a box right
-  there; a tap elsewhere keeps it. “Review the text” puts the page and its text side by side,
+- **See what was read, on the page itself.** Tap a line and its reading stands above it, while
+  a veil lies over everything the reader did not read — a missed line is print on grey. A
+  pencil opens the line for correcting; a finger held on a missed line adds it; rings at a
+  line's ends fit its frame to the print. “Review the text” puts the page and its text side by side,
   one sheet under one zoom, with a bar between them to carry — above and below for lines that
   run along, left and right for Japanese that runs downwards. There a line is corrected where
-  it stands in the text, and the arrow keys lead from line to line.
+  it stands in the text, the arrow keys lead from line to line, and “As read” puts a reading
+  back.
 - **The camera tells what went wrong.** A blurred shot and a burnt-out one both vibrate twice
   and are taken again with the next press.
 - **Nothing leaves the phone.** The app has no network permission; the models are inside it.
