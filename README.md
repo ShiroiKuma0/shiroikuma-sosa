@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.7.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.10.0+002`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -63,6 +63,16 @@ with it.
   run along, left and right for Japanese that runs downwards. There a line is corrected where
   it stands in the text, the arrow keys lead from line to line, and “As read” puts a reading
   back. “Undo” takes back what was done to a page's text, step by step.
+- **One page of a spread, taken again by itself.** “Retake” on a page takes that page alone —
+  as the spread again or as the single page — and the other page of the old shot stays. The
+  camera closes at once behind a sharp shot and the review goes on to the next page to mend.
+- **Only print is judged for blur.** A grey drawing or mottled paper does not ask for a retake.
+- **The fold keeps off the print.** A page that bulges over the gutter keeps the last letters
+  of its lines, and marks in the gutter do not widen a book's pages.
+- **A book's details travel in its PDF.** Title, author, tags, language, published, date and
+  publisher, as Calibre keeps them: written into the exported file, read out of one taken in.
+- **The pills of a page stand where you put them.** Hold one and carry it; the others make
+  room as it goes.
 - **A page that reads badly says so.** Where the reader doubted much of a page, the page is
   marked in the review and can be filtered for — a page that stood up steeply, a soft one, a
   glare.
