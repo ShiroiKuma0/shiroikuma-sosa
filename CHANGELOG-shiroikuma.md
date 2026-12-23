@@ -1,5 +1,18 @@
 # 白い熊 走査 — changelog
 
+## 0.10.1+000 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.10.1+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **Grey pages are recognised.** A page with a drawing in soft shades, a photograph or a shaded table is made with its
+    tones and kept in grey; until now it was made a page of print, which left only its darkest edges. A kind set by hand
+    still stands. Over 780 pages of the test books two were wrongly taken for grey, both of one shaken shot with a hand on it.
+  - Books that are here already are measured when they are opened, and only their grey pages are made anew. A page of
+    print with a cut or a text corrected by hand stays one.
+  - Grey pages no longer count for the page size of the book.
+  - “As a colour page” for several picked pages works on pages the app itself made grey, too.
+
 ## 0.10.0+002 — 2026-12-23
 
 ### 白い熊 走査

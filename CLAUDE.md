@@ -239,6 +239,17 @@ In the user-visible text a scan project is a “book” (本).
   that of the cookbook `test2` 10 in 1000; the limit is 5. A single page is still a colour page by its whole share
   (above 6 in 100). A book whose records were made before this (`within` below 0) is told by the old measure, so that
   it stays what it was.
+- **A page that holds a picture in grey tones is told by area** (白い熊, 2026-12-23; `process/Tones`, `PageRecord.tones`,
+  `Tones.PICTURE` 0.005; `Pipeline.greys`): colour says nothing about a grey drawing, which was made a page of print and
+  lost all but its darkest edges. Letters and lines are closed over; what stays a middle tone — against the paper's own
+  level in its column and row, which takes the slope of the light into the fold away —, is thicker than a bold title's
+  stroke and reaches in past the page's rim is a picture. Such a page is made as a colour page and kept in grey by the
+  third pass; it does not count for what the book is, nor for its size. Over the 780 pages of the test books plain print
+  measures exactly 0, pictures 0.006 and more; the false ones are both pages of shot 11 of `test1` (shaken, a hand on the
+  page); the statue on shot 8 of `cs` is missed. An older record is only measured (`Pipeline.tones`, `Processor.told`), and only
+  its grey pages are made anew; a page of print with a cut or a text set by hand stays print. 白い熊's book is kept as
+  `.scratch/stage2/in/olymp`, its record in `.scratch/books/olymp`. In the harness `NOTONES=1` runs without this, for a
+  comparison, `RETOLD=1` checks the measure of older records, and `TONES=dump` writes every page as the measure sees it.
 - **An outline far from a rectangle is not believed at once** (`Spread.skew` above 12°; good ones
   stay within 10°): the mask has then lost a corner of the book, which no closing brings back
   (shot 4 of `test5`, beside a finger). `Spread.grown` adds the paper the network left out — what

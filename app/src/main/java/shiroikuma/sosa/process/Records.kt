@@ -37,12 +37,14 @@ data class PageRecord(
     val grey: Boolean = false,
     /** The share of the page that is coloured within it, without what hangs on its rim; below 0 in a record made before this was measured. */
     val within: Double = -1.0,
+    /** The share of the page that is a picture in grey tones ([Tones]); below 0 in a record made before this was measured, and in a given page. */
+    val tones: Double = -1.0,
 )
 
 /**
  * What was set for a page by hand, in the review. The pipeline reads it and never writes it. [time] is the shot's own: a shot
  * taken again loses the corrections of its pages. [cut] is the part of the page's whole picture to show, in the coordinates
- * of [PageRecord.cut]; [whole] asks for the whole page; [kind] is [TEXT], [GREY], [COLOUR] or empty for what the book decides;
+ * of [PageRecord.cut]; [whole] asks for the whole page; [kind] is [TEXT], [GREY], [COLOUR] or empty for what the pipeline finds;
  * [out] leaves the page out of the book that is exported — its picture stays.
  */
 data class Fix(
@@ -174,7 +176,7 @@ object RecordsJson {
                 put("pages", JSONArray().apply {
                     r.pages.forEach { p ->
                         put(JSONObject().apply {
-                            put("side", p.side); put("rect", ints(p.rect)); put("share", p.share); put("within", p.within)
+                            put("side", p.side); put("rect", ints(p.rect)); put("share", p.share); put("within", p.within); put("tones", p.tones)
                             put("colour", p.colour); put("local", p.local); put("done", p.done)
                             put("page", ints(p.page)); put("box", ints(p.box)); put("scale", p.scale); put("trim", ints(p.trim))
                             put("top_kind", p.topKind); put("top_row", p.topRow); put("bottom_kind", p.bottomKind); put("bottom_row", p.bottomRow)
@@ -199,7 +201,7 @@ object RecordsJson {
                 val p = pages.optJSONObject(j) ?: return@mapNotNull null
                 val side = p.optString("side").takeIf { it == "L" || it == "R" || it == "S" } ?: return@mapNotNull null
                 PageRecord(
-                    side = side, rect = ints(p, "rect", 4) ?: return@mapNotNull null, share = p.optDouble("share", 0.0), within = p.optDouble("within", -1.0),
+                    side = side, rect = ints(p, "rect", 4) ?: return@mapNotNull null, share = p.optDouble("share", 0.0), within = p.optDouble("within", -1.0), tones = p.optDouble("tones", -1.0),
                     colour = p.optBoolean("colour"), local = p.optBoolean("local", true), done = p.optBoolean("done"),
                     page = ints(p, "page", 4), box = ints(p, "box", 4), scale = p.optDouble("scale", 0.0), trim = ints(p, "trim", 2),
                     topKind = p.optString("top_kind"), topRow = p.optInt("top_row"), bottomKind = p.optString("bottom_kind"), bottomRow = p.optInt("bottom_row"),

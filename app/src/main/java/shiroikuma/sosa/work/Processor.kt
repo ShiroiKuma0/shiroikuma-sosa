@@ -105,11 +105,28 @@ object Processor {
         return r.foundBy == Pipeline.FOUND_BY && (r.given || r.hand == (book.outline(r.shot)?.sign ?: "")) && r.given == (shot?.given == true) && (r.given || shot == null || r.only == shot.only)
     }
 
+    /** Whether a record was made before the grey tones of its pages were measured: they are measured by themselves, and only a page that holds a picture is made anew. */
+    private fun untold(r: ShotRecord): Boolean = r.found && !r.given && r.pages.any { it.tones < 0 }
+
+    /**
+     * An older record with the grey tones of its pages measured. A page of print on which something was done by hand that lies
+     * on its picture as it is — a cut, a fine turn, an erased region, a corrected line of its text — stays a page of print.
+     */
+    private fun told(id: String, r: ShotRecord, fixes: Map<String, shiroikuma.sosa.process.Fix>, measured: ShotRecord?): ShotRecord {
+        val texts = ProjectStore.work(id)?.parentFile?.let { File(it, "texts") }
+        return r.copy(pages = r.pages.mapIndexed { i, p ->
+            val fix = fixes[shiroikuma.sosa.process.Fix.key(r.shot, p.side)]?.takeIf { it.time == r.time }
+            val held = p.done && !p.colour && ((fix != null && fix.kind.isEmpty() && (fix.cut != null || fix.whole || fix.erase.isNotEmpty() || fix.tilt != 0 || fix.dark != 0)) || (texts != null && File(texts, "${r.name}_${p.side}.json").isFile))
+            p.copy(tones = if (held) 0.0 else measured?.pages?.getOrNull(i)?.tones?.coerceAtLeast(0.0) ?: 0.0)
+        })
+    }
+
     /** Whether a run would have anything to make: a shot without its pages, or pages made under another decision of the book. */
     fun due(book: Project): Boolean {
         val records = records(book).filter { current(book, it) }
         if (book.shots.any { shot -> records.none { it.shot == shot.file } }) return true
         val found = records.filter { it.found }
+        if (found.any { untold(it) }) return true
         val (kinds, colourBook) = Pipeline.decide(found, fixes(book))
         return found.withIndex().any { (i, r) -> r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
     }
@@ -366,9 +383,10 @@ object Processor {
             val times = book.shots.associate { it.file to it.time }
             records.keys.retainAll { times[it] == records[it]?.time }       // a shot deleted or taken again
             // 1. the book in every shot that has no record yet
-            val fresh = book.shots.filter { it.file !in records }
+            //    — and the older records whose pages' grey tones were never measured, which are only measured
+            val fresh = book.shots.filter { s -> records[s.file]?.let { untold(it) } ?: true }
             // A shot's pages take about four times as long as finding the book in it.
-            var planned = fresh.size + records.values.count { r -> r.found && r.pages.any { !it.done } }
+            var planned = fresh.count { it.file !in records } + records.values.count { r -> r.found && r.pages.any { !it.done } }
             var first = 0
             fun far(second: Int) { val f = (first + 4f * second) / maxOf(1f, fresh.size + 4f * planned) * 0.97f; post { fraction = f.coerceIn(0f, 0.97f) } }
             post { step = FINDING; done = 0; total = fresh.size }
@@ -382,7 +400,9 @@ object Processor {
                     giveWay()
                     if (stop) return
                     val t = System.currentTimeMillis()
-                    val rec = try { val p = picture(shot); try { if (shot.given) pipe.given(shot.file, shot.time, p) else pipe.first(shot.file, shot.time, p, start.framing == Framing.SINGLE, start.outline(shot.file), shot.only) } finally { p.release() } }
+                    val old = synchronized(records) { records[shot.file] }
+                    val rec = if (old != null) told(id, old, fixes(start), runCatching { val p = picture(shot); try { pipe.tones(old, p) } finally { p.release() } }.getOrNull())
+                    else try { val p = picture(shot); try { if (shot.given) pipe.given(shot.file, shot.time, p) else pipe.first(shot.file, shot.time, p, start.framing == Framing.SINGLE, start.outline(shot.file), shot.only) } finally { p.release() } }
                     catch (e: Throwable) { ShotRecord(shot.file, shot.time, false, error = e.toString().take(200), foundBy = Pipeline.FOUND_BY) }
                     Diag.note(context, "pages\tfirst\t${shot.file}\t${System.currentTimeMillis() - t} ms")
                     synchronized(records) { records[shot.file] = rec; save() }

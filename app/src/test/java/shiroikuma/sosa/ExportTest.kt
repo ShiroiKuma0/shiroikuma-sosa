@@ -207,6 +207,24 @@ class ExportTest {
         assertEquals(listOf(listOf(true), listOf(false)), shiroikuma.sosa.process.Pipeline.decide(records.take(2)).first)
     }
 
+    @Test fun aPageWithAPictureInGreyIsMadeWithItsTonesAndKeptInGrey() {
+        val quad = doubleArrayOf(0.0, 0.0, 9.0, 0.0, 9.0, 9.0, 0.0, 9.0)
+        fun page(side: String, share: Double, tones: Double) = shiroikuma.sosa.process.PageRecord(side, intArrayOf(0, 0, 9, 9), share, within = share, tones = tones)
+        fun rec(name: String, vararg p: shiroikuma.sosa.process.PageRecord) = shiroikuma.sosa.process.ShotRecord(name, 5, true, quad, pages = p.toList())
+        // a cover in colour, a drawing beside a title, a spread of print, a page of a record from before the measure
+        val records = listOf(rec("1", page("S", 0.6, 0.1)), rec("2", page("L", 0.0, 0.25), page("R", 0.0, 0.0)), rec("3", page("L", 0.0, 0.0), page("R", 0.001, 0.0)), rec("4", page("S", 0.0, -1.0)))
+        val (kinds, colourBook) = shiroikuma.sosa.process.Pipeline.decide(records)
+        assertEquals(listOf(listOf(true), listOf(true, false), listOf(false, false), listOf(false)), kinds)
+        assertEquals(false, colourBook)
+        assertEquals(setOf(shiroikuma.sosa.process.Fix.key("2", "L")), shiroikuma.sosa.process.Pipeline.greys(records))
+        // a book of drawings is no book of colour pages, and a kind set by hand stands
+        assertEquals(false, shiroikuma.sosa.process.Pipeline.decide(listOf(rec("1", page("L", 0.0, 0.3), page("R", 0.0, 0.3)))).second)
+        val by = mapOf(shiroikuma.sosa.process.Fix.key("2", "L") to shiroikuma.sosa.process.Fix("2", 5, "L", kind = shiroikuma.sosa.process.Fix.TEXT))
+        assertEquals(listOf(false, false), shiroikuma.sosa.process.Pipeline.decide(records, by).first[1])
+        // the measure is kept; a record without it says so
+        assertEquals(records.map { r -> r.pages.map { it.tones } }, shiroikuma.sosa.process.RecordsJson.decode(shiroikuma.sosa.process.RecordsJson.encode(records)).map { r -> r.pages.map { it.tones } })
+    }
+
     @Test fun everyQualityIsNoLargerThanTheOneBeforeIt() {
         fun bound(v: Double) = if (v <= 0) Double.MAX_VALUE else v
         for ((a, b) in Export.LEVELS.zipWithNext()) assertTrue(bound(b.text) <= bound(a.text) && bound(b.picture) <= bound(a.picture))

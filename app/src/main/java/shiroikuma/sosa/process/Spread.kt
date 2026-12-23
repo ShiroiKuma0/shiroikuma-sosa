@@ -63,8 +63,8 @@ class Segmenter(onnx: ByteArray) {
 }
 
 /** One page's place in the flattened spread: [side] is L, R or S (a single page). */
-/** [colour] is the share of the page that is coloured, [within] the part of it that lies in the page and does not hang on its rim. */
-class PageArea(val side: Char, val rect: IntArray, val colour: Double, val within: Double = -1.0)
+/** [colour] is the share of the page that is coloured, [within] the part of it that lies in the page and does not hang on its rim, [tones] the share that is a picture in grey ([Tones]). */
+class PageArea(val side: Char, val rect: IntArray, val colour: Double, val within: Double = -1.0, val tones: Double = -1.0)
 
 /**
  * What the first pass finds in a shot: the book's outline in the upright picture, the fold, the pages — and the finger mask
@@ -532,7 +532,8 @@ object Spread {
             try { PageArea(if (one && strip >= 0) only[0] else if (one) 'S' else "LR"[i], r, Core.mean(part).`val`[0] / 255.0, within(part)) } finally { part.release() }
         }
         val hands = try { fingers(f, col) } finally { col.release() }
-        return SpreadInfo(quad, f.w, f.h, if (strip >= 0) strip else gx, pages, hands)
+        val toned = try { pages.map { PageArea(it.side, it.rect, it.colour, it.within, Tones.share(f, it.rect, hands)) } } catch (e: Throwable) { hands.release(); throw e }
+        return SpreadInfo(quad, f.w, f.h, if (strip >= 0) strip else gx, toned, hands)
     }
 
     /** The rim of a page: this share of its width and of its height along every edge ([within]). */

@@ -42,13 +42,33 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         try {
             Breath.take()
             val info = Spread.analyse(flat, quad, single, by?.fold, only)
-            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", only = only, pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within) })
+            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", only = only, pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within, tones = it.tones) })
             write(mask(rec.name), mask)
             // the finger mask goes with it: the second pass reads it instead of measuring the spread's colour a second time
             info.fingers?.let { try { write(fingers(rec.name), it) } finally { it.release() } }
             return rec
         } finally { flat.release(); mask.release() }
     }
+
+    /**
+     * The measure of the grey tones alone ([Tones]), for a record made before it was taken: the spread is laid flat from the
+     * mask and the outline that are there, and nothing else of the record changes. Null where the mask is gone.
+     */
+    fun tones(rec: ShotRecord, picture: Mat): ShotRecord? = bag { b ->
+        val mask = Imgcodecs.imread(mask(rec.name).absolutePath, Imgcodecs.IMREAD_GRAYSCALE)
+        if (mask.empty()) { mask.release(); return@bag null }
+        b.own(mask)
+        val flat = Spread.flat(picture, mask, rec.quad)
+        try {
+            Breath.take()
+            val fingers = b.own(fingerMask(rec.name, flat) ?: run { val chroma = b.own(Spread.chroma(flat)); Breath.take(); Spread.fingers(flat, chroma) })
+            rec.copy(pages = rec.pages.map { it.copy(tones = Tones.share(flat, it.rect, fingers)) })
+        } finally { flat.release() }
+    }
+
+    /** The finger mask as the first pass left it, where it is there and fits the spread. */
+    private fun fingerMask(name: String, flat: Flat): Mat? = fingers(name).takeIf { it.exists() }?.let { Imgcodecs.imread(it.absolutePath, Imgcodecs.IMREAD_GRAYSCALE) }
+        ?.let { m -> if (!m.empty() && kotlin.math.abs(m.cols() - flat.w / Spread.FINGER_SCALE.toDouble()) <= 1 && kotlin.math.abs(m.rows() - flat.h / Spread.FINGER_SCALE.toDouble()) <= 1) m else { m.release(); null } }
 
     /** Pass 1 for a page that came as it is ([Given]): nothing is looked for — the picture is the page, and says what it is. */
     fun given(shot: String, time: Long, picture: Mat): ShotRecord {
@@ -99,9 +119,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         try {
             Breath.take()
             // the finger mask as the first pass left it; a book made by an older build has none, and it is worked out here
-            val kept = fingers(rec.name).takeIf { it.exists() }?.let { Imgcodecs.imread(it.absolutePath, Imgcodecs.IMREAD_GRAYSCALE) }
-                ?.let { m -> if (!m.empty() && kotlin.math.abs(m.cols() - flat.w / Spread.FINGER_SCALE.toDouble()) <= 1 && kotlin.math.abs(m.rows() - flat.h / Spread.FINGER_SCALE.toDouble()) <= 1) m else { m.release(); null } }
-            val fingers = b.own(kept ?: run { val chroma = b.own(Spread.chroma(flat)); Breath.take(); Spread.fingers(flat, chroma) })
+            val fingers = b.own(fingerMask(rec.name, flat) ?: run { val chroma = b.own(Spread.chroma(flat)); Breath.take(); Spread.fingers(flat, chroma) })
             Steps.mark("fingers")
             rec.copy(pages = rec.pages.mapIndexed { i, p ->
                 // a page that stands as the book wants it is not made a second time
@@ -230,6 +248,8 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
                 p.copy(file = file, cut = want, kept = null, how = how, leftOut = false, hand = hand)
             } catch (e: Throwable) { p.copy(file = "", error = e.toString().take(200)) }
         }
+        // which pages the pipeline itself keeps in grey: those made with a colour page's tones for their grey pictures alone
+        val greys = greys(records)
         // A colour page is cut when it is made; here only where a correction asks for another cut, or was taken back.
         for ((si, r) in records.withIndex()) for ((pi, p) in r.pages.withIndex()) {
             val page = p.page; val own = p.own
@@ -238,7 +258,9 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
             val want = by?.cut ?: if (by?.whole == true && !r.given) inside(page) else own
             val how = if (by?.cut != null) Cut.HAND else if (by?.whole == true) Cut.WHOLE else Cut.COLOUR
             val hand = by?.hand ?: ""
-            if (p.cut.contentEquals(want) && p.how == how && p.hand == hand && File(pages, p.file).isFile) continue
+            val grey = by?.kind == Fix.GREY || (by?.kind.isNullOrEmpty() && Fix.key(r.shot, p.side) in greys)
+            // a given page that is grey by itself is stored in grey as it came: its record says nothing of it
+            if (p.cut.contentEquals(want) && p.how == how && p.hand == hand && (r.given || p.grey == grey) && File(pages, p.file).isFile) continue
             // a page that came as it is and has nothing set by hand any more is again the file it came as
             if (r.given && by?.cut == null && hand.isEmpty() && whole(r.name, p.side).isFile) {
                 next[si][pi] = try { whole(r.name, p.side).copyTo(File(pages, p.file), overwrite = true); p.copy(cut = want, how = how, hand = hand, grey = false) } catch (e: Throwable) { p.copy(error = e.toString().take(200)) }
@@ -254,11 +276,11 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
                     val level = Look.tilted(all, by?.tilt ?: 0)
                     val x0 = want[0].coerceIn(0, level.cols() - 1); val y0 = want[1].coerceIn(0, level.rows() - 1)
                     val part = level.submat(Rect(x0, y0, (want[2] - x0).coerceIn(1, level.cols() - x0), (want[3] - y0).coerceIn(1, level.rows() - y0)))
-                    val look = Look.colour(part, by?.bright ?: 0, by?.contrast ?: 0, by?.sat ?: 0, by?.paper ?: 0, by?.kind == Fix.GREY, tone)
+                    val look = Look.colour(part, by?.bright ?: 0, by?.contrast ?: 0, by?.sat ?: 0, by?.paper ?: 0, grey, tone)
                     val up = turned(look, by?.turn ?: 0)
                     try { write(File(pages, p.file), up, Imgcodecs.IMWRITE_JPEG_QUALITY, 92) } finally { if (up !== look) up.release(); if (look !== part) look.release(); part.release(); if (level !== all) level.release() }
                 } finally { all.release() }
-                p.copy(cut = want, how = how, hand = hand, grey = by?.kind == Fix.GREY)
+                p.copy(cut = want, how = how, hand = hand, grey = grey)
             } catch (e: Throwable) { p.copy(error = e.toString().take(200)) }
         }
         return records.mapIndexed { i, r -> r.copy(pages = next[i]) }
@@ -282,7 +304,8 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         fun made(p: PageRecord, colour: Boolean, local: Boolean): Boolean = p.done && p.colour == colour && p.local == local && (!p.colour || p.own != null || p.error.isNotEmpty())
 
         /**
-         * The book's decisions from the first pass: which pages are colour pages, and whether it is a book of colour pages.
+         * The book's decisions from the first pass: which pages are made as colour pages — those of colour, and those with a
+         * picture in grey tones ([greys]), which the third pass then keeps in grey —, and whether it is a book of colour pages.
          * A kind set by hand ([fixes], by [Fix.key]) stands for its page; it does not change what the book is.
          */
         fun decide(records: List<ShotRecord>, fixes: Map<String, Fix> = emptyMap()): Pair<List<List<Boolean>>, Boolean> {
@@ -291,10 +314,18 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
             val kinds = Spread.kinds(own.map { it.share }, own.map { it.within })
             var at = 0
             val per = records.map { r -> r.pages.map { p ->
-                val auto = if (r.given) p.share >= 0 else kinds[at++]
+                val auto = if (r.given) p.share >= 0 else kinds[at++] || p.tones > Tones.PICTURE
                 when (fixes[Fix.key(r.shot, p.side)]?.takeIf { it.time == r.time }?.kind) { Fix.TEXT -> false; Fix.COLOUR, Fix.GREY -> true; else -> auto }
             } }
+            // the grey pages do not count: they do not make a book of print a book of colour pages
             return per to (kinds.count { it } > 0.5 * kinds.size)
+        }
+
+        /** The pages, by [Fix.key], that hold a picture in grey tones and are no colour pages: they are kept in grey unless their kind is set by hand. */
+        fun greys(records: List<ShotRecord>): Set<String> {
+            val own = records.filter { it.found && !it.given }.flatMap { r -> r.pages.map { r.shot to it } }
+            val kinds = Spread.kinds(own.map { it.second.share }, own.map { it.second.within })
+            return own.filterIndexed { i, (_, p) -> !kinds[i] && p.tones > Tones.PICTURE }.map { (shot, p) -> Fix.key(shot, p.side) }.toSet()
         }
     }
 }
