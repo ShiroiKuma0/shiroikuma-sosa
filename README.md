@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.10.0+002`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.10.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -67,6 +67,9 @@ with it.
   as the spread again or as the single page — and the other page of the old shot stays. The
   camera closes at once behind a sharp shot and the review goes on to the next page to mend.
 - **Only print is judged for blur.** A grey drawing or mottled paper does not ask for a retake.
+- **Grey pages are recognised.** A drawing in soft shades, a photograph or a shaded table among
+  pages of print keeps its tones, in grey, without a word from you; the pages of print stay black
+  and white.
 - **The fold keeps off the print.** A page that bulges over the gutter keeps the last letters
   of its lines, and marks in the gutter do not widen a book's pages.
 - **A book's details travel in its PDF.** Title, author, tags, language, published, date and
