@@ -1,5 +1,112 @@
 # 白い熊 走査 — changelog
 
+## 0.10.0+002 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.10.0+002 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **A pill carried back to a place it once had stays there.** The drop was compared with the order the pills had
+    when they first stood on the screen, so such a move counted as none and the pills jumped back.
+- 0.10.0+001 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **A carried pill pushes the others aside**: while it floats they take the places they will have, gliding there. It
+    goes past a pill once its middle has crossed that pill's, and to a row's end when carried beyond its last pill.
+    0.10.0+000 showed nothing until the pill was let go.
+- 0.10.0+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **The pills of a page are put in order by hand**: a pill held and carried is dropped before or behind the pill it
+    lands on. The page's tools and its shot's pills are one set; the order is the same for every page and book, is kept
+    in the app's preferences and travels in Export / Import. “Previous”, “The shot” and “Next” keep their row.
+  - **“Book details” opens from the book's own screen.** In 0.9.0+002 to +004 the item did nothing there: the dialog
+    stood inside the branch of “Rename”. From the list of books it was wired rightly.
+
+## 0.9.0+004 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.9.0+004 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **The pages that read badly are read first.** After a remake of a whole book the reading took about eleven minutes
+    for 225 pages (the trace of 2026-12-23: 131 shots made in 208 s, then some 20 s a full page, five at a time), and
+    the list of pages that read badly filled only as the reading reached each of them.
+- 0.9.0+003 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **The page shown stays the same page when the book's pages shift.** A retake of one page puts a shot into the
+    book: until its page is made the book has a page fewer, then one more again. The pane held its page by its place,
+    and now and then showed the page just taken again, with no frame in the grid.
+  - **After a retake the pane goes on to the next page that passes the filter**, where the page taken again has left it.
+  - **Pages that a new build makes another way are made anew when the book is opened.** They waited for the first run
+    of any kind: after 0.9.0+001 the whole book went into work behind the first retake, and its list of pages that
+    read badly was empty meanwhile.
+- 0.9.0+002 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **“Book details”** in a book's menu, on the list of books and on the book's own screen: title, author, tags,
+    language, published, date, publisher — the fields Calibre keeps. They are written into the exported PDF as Calibre
+    reads them (the block of XMP, and the plain title, author and keywords), and read out of a PDF that is taken in.
+    Checked with Calibre's own `ebook-meta` on a file of the app's writer, and with the app's reader on a file of
+    Calibre's.
+  - **A retake leaves the camera at once again**, as a shot goes on at once in ordinary scanning: its page is made and
+    read behind it. 0.9.0+000 held the screen until the page was read, 10 to 20 seconds. A page whose shot was taken
+    again is no longer among those that read badly, from the moment of the retake.
+  - **The retake's heading names the page**: “Retaking page 38 (19R)”, in a size that fits beside the picture.
+  - **A page's number stands over the warning's banner** in the grid, at its right; the banner had hidden it.
+- 0.9.0+001 (checked on the PC; 白い熊, 2026-12-23):
+  - **The last letters of a left page's lines are no longer lost at the fold.** A page that bulges over the fold throws
+    its shade short of it; the fold was found in that shade, through the ends of the lines, and where it was found
+    beside them the cleaning of the page's rim wiped what lay nearer to the fold than 2 in 100 of the page's width. The
+    fold now lies in the band without print between the two pages, away from the print where the band has the room —
+    in both passes. On 白い熊's book of 103 shots the fold moved in 26. Every book's pages are made anew when it is
+    opened.
+  - The price: a right page whose fold moved may show the thin line of the gutter's shade at its inner edge.
+- 0.9.0+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **A wide margin on one side of every page is gone.** Marks along the fold — specks, the thin line of shade — had
+    widened the block of print of a few pages, and the widest page set the size of the whole book. A part of a page
+    that stands apart towards the fold now counts as print only where it is wide enough and holds enough ink, and the
+    book's width is one that several pages share. On 白い熊's book of 194 text pages the margins went from 0.017 left
+    and 0.098 right of the page's height to 0.033 and 0.036.
+  - **A picture is not told as blurred.** The blur measure judges print only: a shot that is mostly a drawing, a
+    photograph or a cover gets no verdict (“–”). A spread of a grey drawing had been refused at eight takes.
+  - **“As one page” on a page of a spread**, and “As two pages” to take it back: two facing pages that are one picture.
+  - **“Outline” on a page** leads straight to the outline of its shot, where each corner is carried by itself — for a
+    page or a flap that was shot askew.
+  - **A retake waits until its page is read.** Where it reads badly the camera stays open and says so; the next press
+    takes it again, “Keep it” leaves. (Taken out again in 0.9.0+002.)
+  - **One page taken again by itself ends at the fold**: a strip of the facing page in the shot is left out. Its cut
+    lines had been read with the page.
+  - **Such a page comes out at the book's page size in the PDF**: it counts as finer by as much as it is larger.
+  - **The page says when it no longer belongs to the filtered pages** — a retake that reads well now stays in view.
+  - **The camera says how many pages the book has**, and under it, smaller, how many shots.
+
+## 0.8.0+001 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.8.0+001 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **A retake that comes out blurred or burnt out says so and waits**, as any shot does: the camera stays open, the
+    next press takes it again in the same place, and “Keep it” leaves with the shot as it is. Before, the retake
+    closed after its one shot, and a blurred picture took the old one's place unsaid — on a shot's own screen too.
+  - **The shot and side under a page's number in the grid** are larger and stand clear of the edge of their box.
+- 0.8.0+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **A page in the grid of pages says its place in the book**, and under it, smaller, the shot and the side it came
+    from (“38” over “22L”).
+  - **“Retake” on a page.** For a page of a spread it takes that page alone again: the new shot gives this page, the
+    old shot keeps the page beside it, and both originals stay. The new shot may show the spread again — its side is
+    taken — or the one page alone. The page keeps its place in the book.
+  - **“Retake both L and R pages”** beside it puts one new shot in the place of the old one, as “Retake” on a shot's
+    own screen does. A page that is a shot by itself has “Retake” alone.
+  - Deleting one of two shots that share a spread this way makes the other one give both its pages again.
+
+## 0.7.1+000 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.7.1+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **Sharp pages on coloured, textured paper are no longer told as blurred.** A cover and three flaps of grey print
+    on mottled orange paper buzzed at every take and stood as blurred in the review, sharp as they were. The measure
+    of the print's edges took the paper's level from the brightest point near the print — on such paper a speck far
+    above the paper itself. It now takes the brightest spot of five points a side. Over the test books the sharp
+    shots come to 0.35 and above, the blurred ones stay at 0.29 and under; the limit stays at 0.32, and so does what
+    is set for it on the UI page.
+  - **The shots already in a book are measured anew** when the book is opened, so that their marks follow the new
+    measure.
+  - **A swipe on the whole screen turns the page again.** A swipe that took longer than a hold was taken for a hold
+    on the page (“Add a line here”) and did nothing.
+
 ## 0.7.0+001 — 2026-12-21
 
 ### 白い熊 走査

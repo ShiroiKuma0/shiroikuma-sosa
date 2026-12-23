@@ -211,13 +211,45 @@ object Cut {
         return Triple(top, bottom, trim)
     }
 
-    /** The print's bounds in the picture when only the rows [top, bottom) of its reduced mask count. */
-    private fun without(p: Print, inner: IntArray, top: Int, bottom: Int): IntArray? {
-        var x0 = Int.MAX_VALUE; var y0 = Int.MAX_VALUE; var x1 = -1; var y1 = -1
-        for (y in max(0, top) until min(p.inkH, bottom)) for (x in 0 until p.inkW) if (p.ink[y * p.inkW + x].toInt() != 0) {
-            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+    /** How much of a page's ink a part that stands apart from the rest must hold to be print ([without]). */
+    private const val APART_INK = 0.005
+    /** How wide a gap without ink sets a part of the page apart, as a share of the mask's width ([without]). */
+    private const val APART_GAP = 0.045
+    /** How wide a part that stands apart must be to be print, as a share of the mask's width: narrower, it is a line of shade along the fold, whole or in dashes ([without]). */
+    private const val APART_WIDE = 0.02
+
+    /**
+     * The print's bounds in the picture when only the rows [top, bottom) of its reduced mask count. Across, the page falls
+     * into parts with an empty gap between them, and a part is print only where it is wide enough and holds enough of the
+     * ink: a few specks in the gutter are neither, the thin line of shade along the fold is not wide — however much ink it
+     * is — and the edge of the page beside is the same. That holds on the side of the fold only: on the outer side a
+     * narrow part is print — a column of lines that run downwards, standing by itself, lost three pages of the Japanese
+     * test book their first or last column when the rule held on both sides. Such marks had widened seven right pages of a book by a sixth, and
+     * with them the size of the whole book: every page got a wide margin on its right (白い熊's book of 2026-12-23, kept as
+     * `.scratch/stage2/in/anticka`).
+     */
+    private fun without(p: Print, inner: IntArray, top: Int, bottom: Int, side: Char): IntArray? {
+        val cols = IntArray(p.inkW); var total = 0
+        for (y in max(0, top) until min(p.inkH, bottom)) for (x in 0 until p.inkW) if (p.ink[y * p.inkW + x].toInt() != 0) { cols[x]++; total++ }
+        if (total == 0) return null
+        val gap = max(2, (APART_GAP * p.inkW).toInt())
+        // the parts: [first column, last column, ink]
+        val parts = ArrayList<IntArray>(); var empty = gap
+        for (x in 0 until p.inkW) {
+            if (cols[x] == 0) { empty++; continue }
+            if (empty >= gap) parts.add(intArrayOf(x, x, 0))
+            val part = parts.last(); part[1] = x; part[2] += cols[x]; empty = 0
         }
-        if (x1 < 0) return null
+        // only towards the fold: on the page's outer side a narrow part is a column that stands by itself, or a page number
+        val most = parts.maxByOrNull { it[2] }!!
+        val print = parts.filter { part ->
+            val inwards = when (side) { 'L' -> part[0] > most[1]; 'R' -> part[1] < most[0]; else -> false }
+            !inwards || (part[1] - part[0] + 1 >= APART_WIDE * p.inkW && part[2] >= APART_INK * total)
+        }
+        val x0 = print.first()[0]; val x1 = print.last()[1]
+        var y0 = Int.MAX_VALUE; var y1 = -1
+        for (y in max(0, top) until min(p.inkH, bottom)) for (c in x0..x1) if (p.ink[y * p.inkW + c].toInt() != 0) { y0 = min(y0, y); y1 = max(y1, y) }
+        if (y1 < 0) return null
         return intArrayOf((inner[0] + x0 / p.scale).toInt(), (inner[1] + y0 / p.scale).toInt(), (inner[0] + (x1 + 1) / p.scale).toInt(), (inner[1] + (y1 + 1) / p.scale).toInt())
     }
 
@@ -256,7 +288,7 @@ object Cut {
                     return if (!numbers && (end.kind == "number" || (end.kind == "head" && h != null && abs(at(q, e == 0) - h) < 0.015))) end.row else null
                 }
                 val t = leave(0); val bt = leave(1); out = t != null || bt != null
-                box = without(p, inner(q.page), t ?: p.trim[0], bt ?: p.trim[1])
+                box = without(p, inner(q.page), t ?: p.trim[0], bt ?: p.trim[1], q.side)
             }
             boxes[q] = box; left[q] = out
         }
@@ -276,7 +308,14 @@ object Cut {
         // The book's size holds the print of every regular page: the largest block among those near the usual one. A block
         // clearly larger than that — a picture over the whole page — is an exception and does not widen it.
         // (The blocks of ordinary pages differ by a tenth, with the print and with how well the page's edge was found.)
-        fun largest(v: DoubleArray, usualOne: Double, most: Double) = v.filter { it <= usualOne * most }.maxOrNull() ?: usualOne
+        // One page alone does not set it either: the size is the largest that a few pages come near (within 3 in 100) — two,
+        // or one page in fifty of a long book. A single page whose block was found too wide had every page of a book cut with
+        // a wide margin on one side; it keeps its own size now, as any exception does.
+        fun largest(v: DoubleArray, usualOne: Double, most: Double): Double {
+            val near = v.filter { it <= usualOne * most }.sortedDescending()
+            val few = if (near.size < 8) 1 else max(2, near.size / 50)
+            return near.firstOrNull { top -> near.count { it >= top * 0.97 } >= few } ?: usualOne
+        }
         val ws = shares(model) { _, b -> (b[2] - b[0]).toDouble() }; val hs = shares(model) { _, b -> (b[3] - b[1]).toDouble() }
         val frame = Frame(
             largest(ws, Num.median(ws), 1.2), largest(hs, Num.percentile(hs, 75.0), 1.08),

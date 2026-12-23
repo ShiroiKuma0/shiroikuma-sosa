@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Visibility
@@ -102,6 +103,8 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
     var over by remember { mutableStateOf<String?>(null) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf<String?>(null) }
+    details?.let { d -> DetailsDialog(d) { details = null } }
     var deleting by remember { mutableStateOf<String?>(null) }
     // The books picked out, by their ids; while any is, a tap picks and the row of the selection shows.
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -200,6 +203,7 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
                         SkMenuItem(stringResource(R.string.book_open), { menuFor = null; open(book.id) }, icon = Icons.Rounded.Visibility, opens = true)
                         SkMenuItem(stringResource(R.string.shot_select), { menuFor = null; selected = setOf(book.id) }, icon = Icons.Rounded.CheckCircle, tint = SkRole.ICON_CONTACT)
                         SkMenuItem(stringResource(R.string.book_rename), { menuFor = null; renaming = book.id }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
+                        SkMenuItem(stringResource(R.string.details_title), { menuFor = null; details = book.id }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
                         SkMenuItem(stringResource(R.string.book_export), { menuFor = null; Exporter.open(book.id) }, icon = Icons.Rounded.PictureAsPdf, tint = SkRole.ICON_SHARE, opens = true, enabled = !busy && pages)
                         SkMenuItem(stringResource(R.string.book_to_top), { menuFor = null; ProjectStore.place(book.id, books.firstOrNull()?.id) }, icon = Icons.Rounded.VerticalAlignTop, tint = SkRole.ICON_SHARE, enabled = books.firstOrNull()?.id != book.id)
                         SkMenuItem(stringResource(R.string.book_to_end), { menuFor = null; ProjectStore.place(book.id, null) }, icon = Icons.Rounded.VerticalAlignBottom, tint = SkRole.ICON_SHARE, enabled = books.lastOrNull()?.id != book.id)

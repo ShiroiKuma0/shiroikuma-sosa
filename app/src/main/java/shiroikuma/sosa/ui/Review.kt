@@ -29,7 +29,8 @@ object Review {
         BLURRED -> book.shots.getOrNull(page.shotNumber - 1)?.let { book.blurred(it, SkUi.size(SkSize.BLUR_SHARE), edgePercent = SkUi.size(SkSize.BLUR_EDGE)) } == true
         HAND -> page.fix?.shaped == true
         OUT -> page.out
-        BAD -> shiroikuma.sosa.work.Processor.whole(book.id, page)?.let { shiroikuma.sosa.work.Texts.bad(it) } == true
+        // a page whose shot was taken again since is not one: what was read is of the old picture, until the new one is made
+        BAD -> book.shots.firstOrNull { it.file == page.shot.shot }?.time == page.shot.time && shiroikuma.sosa.work.Processor.whole(book.id, page)?.let { shiroikuma.sosa.work.Texts.bad(it) } == true
         else -> false
     }
 

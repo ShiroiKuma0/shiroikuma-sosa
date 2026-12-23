@@ -35,14 +35,14 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
     private fun whole(name: String, side: String) = File(work, "${name}_$side.colour.jpg")
 
     /** Pass 1 for the upright [picture] of a shot. */
-    fun first(shot: String, time: Long, picture: Mat, single: Boolean, by: Outline? = null): ShotRecord {
+    fun first(shot: String, time: Long, picture: Mat, single: Boolean, by: Outline? = null, only: String = ""): ShotRecord {
         val (mask, quad) = if (by != null) Spread.byHand(picture, by.quad) to by.quad else Spread.find(picture, segmenter) ?: return ShotRecord(shot, time, false, foundBy = FOUND_BY)
         Breath.take()
         val flat = Spread.flat(picture, mask, quad)
         try {
             Breath.take()
-            val info = Spread.analyse(flat, quad, single, by?.fold)
-            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within) })
+            val info = Spread.analyse(flat, quad, single, by?.fold, only)
+            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", only = only, pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within) })
             write(mask(rec.name), mask)
             // the finger mask goes with it: the second pass reads it instead of measuring the spread's colour a second time
             info.fingers?.let { try { write(fingers(rec.name), it) } finally { it.release() } }
@@ -267,7 +267,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
     companion object {
         /** The way the book is found in a shot. 2: the network sees the picture with room around it, and a mask that lost parts is closed.
          *  3: an outline far from a rectangle is looked for again with the paper the network left out. */
-        const val FOUND_BY = 4
+        const val FOUND_BY = 5
 
         /** The picture of a shot as it was stored, turned by [turn] degrees clockwise so that the top of the page is up. Null when it cannot be read. */
         fun upright(file: File, turn: Int): Mat? {

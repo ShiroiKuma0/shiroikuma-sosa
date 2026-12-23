@@ -79,6 +79,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.draw.alpha
 import shiroikuma.sosa.process.Fix
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.FormatTextdirectionRToL
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -144,21 +145,22 @@ import kotlinx.coroutines.withContext
  * [grid] says which grid shows: "shots", "pages", or empty for the pages wherever there are any.
  */
 @Composable
-fun BookScreen(id: String, grid: String, page: Int, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit) {
+fun BookScreen(id: String, grid: String, page: Int, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit) {
     // The room is measured, not asked for: folded, this phone still reports the width of its open screen.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        BookBody(id, grid, page, roomy(maxWidth), onGrid, onBack, onCapture, onShot, onPage, onPageAt)
+        BookBody(id, grid, page, roomy(maxWidth), onGrid, onBack, onCapture, onShot, onPage, onPageAt, onRetake)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit) {
+private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit) {
     val book = ProjectStore.get(id)
     BackHandler(onBack = onBack)
     if (book == null) { LaunchedEffect(Unit) { onBack() }; return }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     // the language of the text: asked for the book ("book") or for the picked pages ("pages")
     var language by remember { mutableStateOf("") }
@@ -284,6 +286,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                     SkMenuDivider()
                     SkMenuItem(stringResource(R.string.book_remake), { menu = false; onGrid("pages"); Processor.remake(context, id) }, icon = Icons.Rounded.RestartAlt, tint = SkRole.ICON_SHARE, enabled = book.shots.isNotEmpty() && Processor.running == null)
                     SkMenuItem(stringResource(R.string.book_rename), { menu = false; renaming = true }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
+                    SkMenuItem(stringResource(R.string.details_title), { menu = false; details = true }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
                     SkMenuItem(stringResource(R.string.book_delete), { menu = false; deleting = true }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
                 }
             }
@@ -335,7 +338,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 val index = passing[place]; val pg = pages[index]
                 val shot = book.shots.getOrNull(pg.shotNumber - 1)
                 PageCell(
-                    pg, blurred = shot != null && book.blurred(shot, share, median, edge), bad = remember(pg.key, Processor.read) { Review.has(pg, Review.BAD, book) }, picked = pg.key in picked, shown = wide && index == at,
+                    pg, index + 1, blurred = shot != null && book.blurred(shot, share, median, edge), bad = remember(pg.key, Processor.read) { Review.has(pg, Review.BAD, book) }, picked = pg.key in picked, shown = wide && index == at,
                     onClick = { if (picking) picked = if (pg.key in picked) picked - pg.key else picked + pg.key else if (wide) onPageAt(index) else onPage(index) },
                     onLongClick = { pageMenu = pg.key },
                 ) {
@@ -425,7 +428,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         }
         }
         // On a wide window the page stands beside the grid.
-        if (wide) PagePane(id, at, Modifier.weight(if (full) 1f else 0.58f).fillMaxHeight(), onPageAt, onShot)
+        if (wide) PagePane(id, at, Modifier.weight(if (full) 1f else 0.58f).fillMaxHeight(), onPageAt, onShot, onRetake)
         }
     }
     FilterDragLayer(head)
@@ -449,6 +452,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
             ToneScales(look, text = false, grey = false, all = true) { look = it }
         }
     }
+    if (details) DetailsDialog(id) { details = false }
     if (renaming) {
         NameDialog(stringResource(R.string.book_rename), book.name, stringResource(R.string.book_rename_done), onDismiss = { renaming = false }) { name ->
             renaming = false
@@ -614,7 +618,7 @@ fun pageKind(page: BookPage): String = page.page?.let { if (it.error.isNotEmpty(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PageCell(page: BookPage, blurred: Boolean, bad: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, menu: @Composable () -> Unit) {
+private fun PageCell(page: BookPage, number: Int, blurred: Boolean, bad: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, menu: @Composable () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val file = page.file
     val picture by produceState<ImageBitmap?>(null, file?.path, file?.lastModified()) {
@@ -631,13 +635,9 @@ private fun PageCell(page: BookPage, blurred: Boolean, bad: Boolean, picked: Boo
         menu()
         picture?.let { Image(it, null, Modifier.fillMaxSize().padding(3.dp).alpha(if (page.out) 0.3f else 1f), contentScale = ContentScale.Fit) }
         if (page.out) Icon(Icons.Rounded.Block, stringResource(R.string.page_mark_out), tint = SkUi.color(SkRole.PAGE_OUT), modifier = Modifier.align(Alignment.Center).fillMaxSize(0.5f))
-        Text(
-            pageName(page), color = SkUi.color(SkRole.SHOT_NUMBER), fontSize = note, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.TopStart).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 4.dp),
-        )
-        if (picked) Icon(Icons.Rounded.CheckCircle, null, tint = SkUi.color(SkRole.MARK_ON), modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)))
+        if (picked) Icon(Icons.Rounded.CheckCircle, null, tint = SkUi.color(SkRole.MARK_ON), modifier = Modifier.align(if (blurred || bad) Alignment.BottomStart else Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)))
         else if (page.fix?.shaped == true) Icon(Icons.Rounded.Crop, stringResource(R.string.page_mark_hand), tint = SkUi.color(SkRole.PAGE_HAND),
-            modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(22.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(2.dp))
+            modifier = Modifier.align(if (blurred || bad) Alignment.BottomStart else Alignment.TopEnd).padding(3.dp).size(22.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(2.dp))
         Text(
             pageHow(page), color = SkUi.color(if (failed) SkRole.SHOT_BLURRED else SkRole.SHOT_SHARP), fontSize = note,
             modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 4.dp),
@@ -647,6 +647,13 @@ private fun PageCell(page: BookPage, blurred: Boolean, bad: Boolean, picked: Boo
             stringResource(if (blurred) R.string.shot_blurred_mark else R.string.page_bad_mark), color = SkUi.color(SkRole.SHOT_GROUND), fontSize = note, fontWeight = FontWeight.Black,
             modifier = Modifier.align(Alignment.TopCenter).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_BLURRED)).padding(horizontal = 5.dp),
         )
+        // the page's place in the book, and under it, smaller, the shot and the side it came from (白い熊, 2026-12-23)
+        // — over the warning's banner, at its right, where there is one: the banner hid it (白い熊, 2026-12-23)
+        Column(Modifier.align(if (blurred || bad) Alignment.TopEnd else Alignment.TopStart).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 4.dp)) {
+            // the two lines stand close, and the box ends clear of the second (白い熊, 2026-12-23: +000 had it small and on the box's edge)
+            Text(number.toString(), color = SkUi.color(SkRole.SHOT_NUMBER), fontSize = note, lineHeight = note * 1.1f, fontWeight = FontWeight.Bold)
+            Text(pageName(page), color = SkUi.color(SkRole.SHOT_NUMBER), fontSize = note * 0.85f, lineHeight = note * 1.0f, modifier = Modifier.padding(bottom = 3.dp))
+        }
     }
 }
 

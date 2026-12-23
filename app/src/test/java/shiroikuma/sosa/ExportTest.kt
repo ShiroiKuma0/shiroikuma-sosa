@@ -84,7 +84,7 @@ class ExportTest {
         assertTrue(text.startsWith("xref\n", list))
         val lines = text.substring(list).lines()
         val count = lines[1].removePrefix("0 ").toInt()
-        assertEquals(3 + 3 * 3 + 1, count)                      // catalogue, list of pages, description; picture, drawing and page thrice; the free one
+        assertEquals(3 + 3 * 3 + 1 + 1, count)                  // catalogue, list of pages, description; picture, drawing and page thrice; the book's XMP; the free one
         assertEquals("0000000000 65535 f ", lines[2])
         val begins = (1 until count).map { lines[2 + it].also { l -> assertEquals(20, l.length + 1); assertTrue(l.endsWith(" 00000 n ")) }.take(10).toInt() }
         for ((i, b) in begins.withIndex()) assertTrue("part ${i + 1} begins where the list says", text.startsWith("${i + 1} 0 obj\n", b))

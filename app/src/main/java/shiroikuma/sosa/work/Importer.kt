@@ -125,6 +125,9 @@ object Importer {
         val book = (if (Processor.opencv) ProjectStore.create(title.trim().ifBlank { o.title }) else null)
             ?: run { offer = null; clear(app); outcome = Outcome(null, o.name, 0, false, "no storage"); return }
         if (author.isNotBlank()) ProjectStore.update(book.id) { it.copy(author = author.trim()) }
+        // what the file says of the book beside its title and author
+        o.peek.tags.let { t -> if (t.tags.isNotBlank() || t.language.isNotBlank() || t.published.isNotBlank() || t.date.isNotBlank() || t.publisher.isNotBlank())
+            ProjectStore.update(book.id) { it.copy(tags = t.tags, tongue = t.language, published = t.published, added = t.date, publisher = t.publisher) } }
         offer = null; stop = false; stopping = false; finishing = false; done = 0; redrawn = 0; total = o.pages; writing = true
         thread(name = "import") {
             val error = runCatching {

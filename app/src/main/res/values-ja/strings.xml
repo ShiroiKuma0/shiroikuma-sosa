@@ -238,6 +238,20 @@
     <string name="book_name_hint">本の題名</string>
     <string name="book_create">作成</string>
     <string name="book_rename">名前を変更</string>
+    <string name="details_title">書誌情報</string>
+    <string name="details_keep">保存</string>
+    <string name="details_name">題名</string>
+    <string name="details_author">著者</string>
+    <string name="details_author_hint">複数の場合は「 &amp; 」で区切る</string>
+    <string name="details_tags">タグ</string>
+    <string name="details_tags_hint">コンマで区切る</string>
+    <string name="details_language">言語</string>
+    <string name="details_language_hint">言語コード（例: ja）</string>
+    <string name="details_published">出版日</string>
+    <string name="details_date">日付</string>
+    <string name="details_day_hint">2026-12-20、2026-12、または 2026</string>
+    <string name="details_publisher">出版社</string>
+    <string name="details_note">これらは Calibre が読み取れる形で書き出す PDF に保存され、取り込む PDF からも読み取られます。「日付」は本を蔵書に加えた日です。変更しなければ、本を作り始めた日になります。</string>
     <string name="book_rename_done">保存</string>
     <string name="book_delete">本を削除</string>
     <string name="book_delete_ask">「%1$s」と撮影した %2$d 枚を完全に削除します。</string>
@@ -334,6 +348,11 @@
     <string name="shot_blurred_mark">ぼけ</string>
     <string name="shot_retake">撮り直す</string>
     <string name="capture_retaking">%1$d 枚目を撮り直し中</string>
+    <string name="capture_retaking_page">%1$d ページ（%2$s）を撮り直し中</string>
+    <string name="capture_pages">ページ: %1$d</string>
+    <string name="capture_shots">撮影: %1$d 枚</string>
+    <string name="page_not_passing">絞り込みの対象から外れました</string>
+    <string name="page_retake_both">左右の両ページを撮り直す</string>
     <string name="sk_size_blur_edge">ぼけ: 文字の輪郭の鋭さがこの値未満</string>
 
     <!-- The pages made from the shots -->

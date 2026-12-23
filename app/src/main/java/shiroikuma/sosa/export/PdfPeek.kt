@@ -20,7 +20,7 @@ object PdfPeek {
      */
     class Image(val number: Int, val width: Int, val height: Int, val jpeg: Boolean, val at: Long, val length: Long, val fax: Boolean = false)
 
-    class Found(val images: List<Image>, /** Width and height of each page that says its own size, in points of 1/72 inch. */ val boxes: List<DoubleArray>, val title: String, val author: String,
+    class Found(val images: List<Image>, /** Width and height of each page that says its own size, in points of 1/72 inch. */ val boxes: List<DoubleArray>, val title: String, val author: String, /** What the file says of the book beside these: its block of XMP, and its plain keywords. */ val tags: Tags = Tags(),
         /** For each page of [boxes], where what it draws lies in the file, pressed: the place and the length; null where that is not plain. */ val contents: List<LongArray?> = emptyList())
 
     /** The file through a window that moves along it. */
@@ -109,7 +109,7 @@ object PdfPeek {
 
     /** What the [file] shows of itself; [go] is asked now and then and ends the look where it says no. */
     fun read(file: File, go: () -> Boolean = { true }): Found = Window(file).use { w ->
-        val images = ArrayList<Image>(); val boxes = ArrayList<DoubleArray>(); val masks = HashSet<Int>(); var title = ""; var author = ""
+        val images = ArrayList<Image>(); val boxes = ArrayList<DoubleArray>(); val masks = HashSet<Int>(); var title = ""; var author = ""; var keywords = ""; var xmp = Tags()
         val draws = ArrayList<Int>(); val pressed = HashMap<Int, LongArray>()
         var locked = false       // a file under a key: its texts are not readable
         var p = 0L
@@ -143,6 +143,14 @@ object PdfPeek {
                 }
             } else if (PAGE.containsMatchIn(dict)) {
                 BOX.find(dict)?.groupValues?.drop(1)?.map { it.toDoubleOrNull() }?.takeIf { b -> b.all { it != null } }?.let { b -> boxes.add(doubleArrayOf(b[2]!! - b[0]!!, b[3]!! - b[1]!!)); draws.add(CONTENTS.find(dict)?.groupValues?.get(1)?.toIntOrNull() ?: 0) }
+            } else if (data >= 0 && dict.contains("/Metadata") && dict.contains("/XML") && !dict.contains("/Filter")) {
+                // the book's block of XMP, where it lies plain
+                val length = LENGTH.find(dict)?.groupValues?.get(1)?.toLongOrNull() ?: -1
+                if (length in 1..(1L shl 19) && data + length <= w.size) {
+                    val b = ByteArray(length.toInt()) { w[data + it].toByte() }
+                    runCatching { Xmp.read(String(b, Charsets.UTF_8)) }.getOrNull()?.let { xmp = it }
+                    p = data + length; continue
+                }
             } else if (data >= 0 && FLATE.containsMatchIn(dict) && !dict.contains("/DecodeParms")) {
                 // something pressed, of a length it says itself: what a page draws may be this
                 val length = LENGTH.find(dict)?.groupValues?.get(1)?.toLongOrNull() ?: -1
@@ -150,12 +158,15 @@ object PdfPeek {
             } else if (!dict.contains("/Type") && (dict.contains("/Producer") || dict.contains("/CreationDate") || dict.contains("/Title"))) {
                 text(dict, "Title").takeIf { it.isNotEmpty() }?.let { title = it }
                 text(dict, "Author").takeIf { it.isNotEmpty() }?.let { author = it }
+                text(dict, "Keywords").takeIf { it.isNotEmpty() }?.let { keywords = it }
             }
             p = end
         }
-        if (locked) { title = ""; author = "" }
+        if (locked) { title = ""; author = ""; keywords = ""; xmp = Tags() }
+        // the block of XMP first, the plain fields where it says nothing
+        title = xmp.title.ifBlank { title }; author = xmp.author.ifBlank { author }
         // a picture that only says how see-through another one is, is not a page's picture
-        Found(images.filter { it.number !in masks }, boxes, title, author, draws.map { pressed[it] })
+        Found(images.filter { it.number !in masks }, boxes, title, author, xmp.copy(title = title, author = author, tags = xmp.tags.ifBlank { keywords }), draws.map { pressed[it] })
     }
 
     /**

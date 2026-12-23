@@ -131,6 +131,93 @@ In the user-visible text a scan project is a “book” (本).
 - **A blurred shot is told at once**: `ShotWriter` vibrates twice and arms a retake
   (`ShotWriter.blurred`); the next press on the capture screen replaces that shot, “Keep it”
   disarms. Only the newest shot is ever armed.
+- **The blur measure takes the paper's level without its specks** (0.7.1+000; `Sharpness.edge`, `Sharpness.EDGE_BY` 2):
+  the step from ink to paper in a square is counted up to its brightest spot of five points a side, never its brightest
+  point. On mottled orange paper the first measure gave four sharp pages 0.24 to 0.30 at every take (白い熊's book of
+  2026-12-23, kept as `.scratch/stage2/in/orange`). The figure is scaled so that the limit stays 0.32: sharp shots of the test books come to 0.35 and above,
+  blurred ones to 0.29 and under. Tried and left: a share of the square's points as the paper's level (blur spreads the
+  ink, and the blurred shots rise with the sharp), a higher bar for a square to count, the figure square by square, an
+  edge against the step in a short line through it. A shot remembers which measure its figure is of (`Shot.edgeBy`), and
+  an older one is taken anew when the book is opened (`ShotWriter.measureMissing`); a change to the measure raises
+  `EDGE_BY`. The harness prints every shot's figure with `EDGE=1 <shots> <book>…`.
+- **A finger that goes sideways over a picture is taken by the picture** (`Zoomable`, 0.7.1+000): it consumes the moves,
+  which ends the hold that the taps wait for. Left to them, a swipe longer than the hold's time was a hold, and the page
+  did not turn on the whole screen, where a hold offers “Add a line here”.
+- **One page of a spread can be taken again by itself** (0.8.0+000; 白い熊, 2026-12-23; `Shot.only`, `Shot.mate`,
+  `Project.retaken`): the new shot is a shot of its own, standing where its page is read — before the old shot where the
+  page is the first of the two, behind it otherwise —, and gives the side wanted, or the single page it shows where only
+  that was photographed; the old shot keeps its other side. Both originals stay, and the two pages not used are made but
+  never listed: `Processor.pages` is the one place that leaves them out, so the grid, the export, the reading and the
+  deleting all go by it — never walk a record's pages for the book's pages anywhere else. A shot taken again whole keeps
+  the side it gives (`ShotWriter.write`); deleting one of the two makes the other whole again (`Project.without`).
+  “Retake” on a page's pane does this for a page of a spread, “Retake both L and R pages” the retake of the whole shot;
+  the capture screen is told the side (`CaptureScreen(side)`), and leads back to where it was asked from.
+- **A retake stays open while its shot is blurred or burnt out** (0.8.0+001; `CaptureScreen`: `retaken`, `armed`): the
+  screen closes by itself only behind a shot that is neither; otherwise the next press replaces that same shot — for one
+  page of a spread the new shot, never a further one —, and “Keep it” leaves. 0.8.0+000 and everything before it closed
+  after the one shot, whatever it was.
+- **Only print is judged for blur** (0.9.0+000; `Sharpness.edge`, `EDGE_BY` 3; `STROKE`, `STROKES`, `PRINT`): a square
+  counts where its dark points are strokes — within 3 points of paper — and where fewer than 0.8 of the squares with a step
+  are such, the shot is a picture and gets `NO_PRINT`. A spread of a grey drawing measured 0.26 to 0.31 at eight takes
+  (白い熊's book of 2026-12-23, kept as `.scratch/stage2/in/grey`). Blurred print keeps 0.93 and more of its squares,
+  ordinary pages 0.84 and more, pictures and covers 0.78 and less. Whether there is print enough at all is asked of the
+  squares with a step, not of those that passed: shot 40 of `test5`, blurred with little print, lost its verdict otherwise.
+- **What stands apart towards the fold is print only if wide and inked enough** (0.9.0+000; `Cut.without`: `APART_GAP`
+  0.045, `APART_WIDE` 0.02, `APART_INK` 0.005), and the book's width is the largest that several pages share
+  (`largest` in `Cut.book`). Gutter marks had widened seven right pages of a book and with them every page's right margin
+  (kept as `.scratch/stage2/in/anticka`, its record in `.scratch/books/anticka`; the harness takes a book's arrows, order
+  and sides with `BOOK=<project.json>`). Never on the outer side and never on a single page: there a narrow part is a
+  column of lines that run downwards or a title — the Japanese test book lost columns on three pages, `cs` its cover's
+  title. A narrower gap sets single downward columns apart at the fold too.
+- **The fold keeps off the print** (0.9.0+001; `Spread.clear`, `AWAY_PRINT` 0.014; `FOUND_BY` 5): it is put into the band
+  without print it lies in, or the nearest within 6 in 100 of the pages' width, and there away from the print by more
+  than a page's rim (`Cut.inner`, which cleans what lies in it) — but only where the band has that room on both sides;
+  in a narrow gutter it stays, just off the print (pushed to the middle, shots 25, 29, 30 of `test1` lost the paragraph
+  at the head of their right pages). `Flatten.foldLine` does the same with its line, in three bands down the page:
+  it looks for the darkest line and went back into the shade. Not where colour beyond the paper's tint lies at the fold
+  (`test2`). Before, a left page that bulges over the fold lost the last letters of its lines — cut by the fold (shot 59
+  of `anticka`) or whole in the laid page and wiped by the rim's cleaning (shot 75). A right page may now show the
+  gutter's shade as a thin line at its inner edge (shot 25 of `test1`): the lesser harm. Check a change here with
+  `FOLD=1` on the shots of `anticka` and on `test1`, and look at the finished pages, not only the fold.
+- **One page taken again by itself ends at the fold** (0.9.0+000; `Spread.beside`, `ShotRecord.only`): a strip of the
+  facing page is told by its print — lines that run out over the paper's edge, an empty band, then the page's own — and
+  the page is then laid as that side of a spread, with the fold there (its record has one page, `L` or `R`, and a fold).
+  The dark valley and the rim's dip that `Spread.fold` goes by are too faint there. A record made for another side than
+  its shot's is made anew (`Processor.current`). `STRIP=1` in the harness prints where a strip is found.
+- **Such a page is finer, not larger** (`Exporter.pages`): it counts as 300 points an inch times its height over the
+  usual height of the book's spread pages. Its picture is never scaled.
+- **A retake never waits for its page** (0.9.0+002; 白い熊, 2026-12-23: “it should be like shooting regularly”): sharp, the
+  screen closes at once, and the page is made and read behind it. 0.9.0+000 and +001 held the screen until the page was
+  read (10 to 20 s) — do not bring that back. A page whose shot was taken again since its record was made is not one
+  that reads badly (`Review.has`), so the list of those says at once which page is next.
+- **The page shown is held by what it is** (0.9.0+003; `MainActivity`: `pageKey`, `stepOn`): `page` is a place among
+  `Processor.pages`, and the places move — a retake of one page takes a page out of the list until the new shot's is
+  made. When the list changes the place follows the page's key; behind a retake from a page or the grid the pane goes on
+  to the next page that passes the review. A page that leaves the review otherwise stays shown, with its note.
+- **A book owed a remake starts it when it is opened** (0.9.0+003; `Processor.opened`), not behind the first retake.
+- **Pages whose last reading was bad are read first** (0.9.0+004; `reading` in `Processor.run`): a page's old text
+  stays beside its picture through a remake, and says so. A remake of a book of 131 shots is 3.5 minutes of making and
+  about 11 of reading on the phone — the reading is what is waited for.
+- **The pills of a page are ordered by carrying them** (0.10.0+000; `ui/Pills.kt`: `OrderedPills`, `PillItem`,
+  `dropped`, `pillOrder`; `PAGE_PILLS` in `PageScreen.kt`): one set, “page”, its order in the app's preferences as
+  `pills_page`. A new pill of the page is added with `pill("<key>") { … }` and its key put into `PAGE_PILLS` where it
+  stands by default. While a pill is carried the pull-up rests (`PillCarry.on`, asked in `verticalDrag`).
+  The others make room while it floats (`live`; 白い熊, 2026-12-23): a pill is passed only once the carried one's middle
+  has crossed its middle — by the pill it lies over alone it would be sent back and forth.
+  A pill's gesture outlives the composition it was set up in: what it needs of the present — the order as it stands —
+  it asks through `rememberUpdatedState` (`standing`); 0.10.0+001 compared a drop with the order of the first moment.
+- **What a book says of itself in its file** (0.9.0+002; `export/Tags`, `Xmp`; `Project.tags`, `tongue`, `published`,
+  `added`, `publisher`; `ui/DetailsDialog`, “Book details” in a book's menus): title (the book's name), author, tags,
+  language, published, date, publisher, as Calibre keeps them. `Pdf` writes them as a block of XMP — Dublin Core, and
+  `calibre:timestamp` for the date — and the plain title, author and keywords; `PdfPeek` reads the block where it lies
+  plain, and the import sets them (`Importer.start`). An empty language follows the language the text is read in, an
+  empty date the day the book was begun (`Exporter.tags`). The block holds nothing but the tags — no moment of writing —
+  so that a book taken in and written again stays the same file; a day is written as a moment at midnight and read
+  back as the day. After a change, write a file with `TAGS=<out.pdf> <picture.jpg>` in the harness and read it with
+  `ebook-meta` and `pdfinfo -meta`.
+- **The capture screen counts pages** (made pages, and two — or one, by the book's framing — for a shot not made yet),
+  the shots under it.
+- **A page's cell in the grid says its place in the book**, and under it, smaller, its shot and side (`PageCell`).
 - **A burnt-out shot is told like a blurred one** (0.0.1+001): `ShotWriter` measures the middle of every shot
   (`Sharpness.burnt`: the share of points at the limit in any colour; `Sharpness.BURNT`, 0.30), vibrates twice, arms the
   retake (`ShotWriter.tooBright` says which of the two it is) and bumps `ShotWriter.burnt`, on which the capture screen

@@ -98,8 +98,10 @@ import shiroikuma.sosa.ui.rememberThumb
  * writer's queue and the shutter is free again at once.
  */
 @OptIn(ExperimentalLayoutApi::class)
+
+
 @Composable
-fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
+fun CaptureScreen(bookId: String, retake: String? = null, side: String = "", onBack: () -> Unit) {
     val context = LocalContext.current
     val activity = context as? Activity
     val view = LocalView.current
@@ -145,9 +147,15 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
     val failedText = stringResource(R.string.capture_shot_failed)
     // A retake is one shot: it takes the place of the shot [retake], and the screen closes when it is written.
     var retaken by remember { mutableStateOf(false) }
-    LaunchedEffect(retaken, ShotWriter.pending) { if (retaken && ShotWriter.pending == 0) onBack() }
+    // A retake that came out blurred or burnt out stays open, as any shot's does (白い熊, 2026-12-23: 0.8.0+000 closed with the
+    // blurred shot in the old one's place, unsaid): the next press takes it again, "Keep it" leaves with it as it is.
+    // A retake leaves as an ordinary shot goes on (白い熊, 2026-12-23): sharp, the screen closes at once, and the page is made
+    // and read behind it. 0.9.0+000 held the screen until the page was read — 10 to 20 s.
+    LaunchedEffect(retaken, ShotWriter.pending) {
+        if (retaken && ShotWriter.pending == 0) { if (ShotWriter.blurred?.first == bookId) retaken = false else onBack() }
+    }
     // The shot just taken came out blurred: the next press takes it again, in its place, unless "Keep it" is tapped.
-    val armed = ShotWriter.blurred?.takeIf { it.first == bookId && retake == null }?.second?.takeIf { f -> book.shots.any { it.file == f } }
+    val armed = ShotWriter.blurred?.takeIf { it.first == bookId }?.second?.takeIf { f -> book.shots.any { it.file == f } }
     DisposableEffect(bookId) { ShotWriter.keep(); onDispose { ShotWriter.keep() } }
     // A burnt-out shot: the exposure it was taken with is wrong for this page, and is measured anew.
     val burntAtOpen = remember { ShotWriter.burnt }
@@ -162,8 +170,12 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
         lastPress = press
         pressed = press
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        val again = retake ?: armed
-        val file = if (again != null) { ShotWriter.reserveAs(bookId, again); if (retake != null) retaken = true else ShotWriter.keep(); again } else ShotWriter.reserve(now)
+        // one page of a spread taken again is a shot of its own, beside the one it was in
+        // — its first press, that is: taken again because it was blurred, it is that new shot which is replaced
+        val onePage = retake != null && side.isNotEmpty() && armed == null
+        val again = if (onePage) null else armed ?: retake
+        if (retake != null) retaken = true
+        val file = if (again != null) { ShotWriter.reserveAs(bookId, again); ShotWriter.keep(); again } else ShotWriter.reserve(now)
         val arrow = now.arrow
         val mode = CaptureStore.focusMode
         val lamp = CaptureStore.lamp
@@ -173,7 +185,7 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
                 ShotWriter.release(bookId, file)
                 Diag.note(app, "shot $file: the camera gave no picture")
                 view.post { SkToast.show(failedText) }
-            } else ShotWriter.write(app, bookId, file, captured, arrow, mode, lamp, since, replaces = again != null)
+            } else { ShotWriter.write(app, bookId, file, captured, arrow, mode, lamp, since, replaces = again != null, page = if (onePage) retake!! to side else null) }
         }
     }
     // The frame of the shutter is heavy for a moment after a press: the eye's answer to the tap.
@@ -314,11 +326,26 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
                             color = word, fontSize = loud, fontWeight = FontWeight.Black,
                         )
                     }
+                    // How far the book is, in pages (白い熊, 2026-12-23: the number of shots alone misleads): the pages made so far, and
+                    // for a shot whose pages are not made yet as many as a shot of this book gives. Under it, smaller, the shots.
+                    val shotsNow = book.shots.size + ShotWriter.pending
+                    val pagesNow = remember(book.pages, book.shots, ShotWriter.pending) {
+                        val made = shiroikuma.sosa.work.Processor.records(book).map { it.shot }.toSet()
+                        shiroikuma.sosa.work.Processor.pages(book).size + (book.shots.count { it.file !in made } + ShotWriter.pending) * (if (book.framing == shiroikuma.sosa.project.Framing.SINGLE) 1 else 2)
+                    }
+                    // a retake names the page as the grid does: its place in the book, and the shot and side it comes from
+                    val retaking = retake?.let { r ->
+                        val shotNo = book.shots.indexOfFirst { it.file == r } + 1
+                        val pagesOf = remember(book.pages, book.shots, book.rightFirst) { shiroikuma.sosa.work.Processor.pages(book) }
+                        val at = pagesOf.indexOfFirst { it.shot.shot == r && (side.isEmpty() || it.page?.side == side) }
+                        if (side.isNotEmpty() && at >= 0) stringResource(R.string.capture_retaking_page, at + 1, "$shotNo$side") else stringResource(R.string.capture_retaking, shotNo)
+                    }
                     Text(
-                        if (retake != null) stringResource(R.string.capture_retaking, book.shots.indexOfFirst { it.file == retake } + 1)
-                        else (book.shots.size + ShotWriter.pending).toString(), color = text,
-                        fontSize = (SkUi.size(SkSize.HEADING_SIZE) * (if (low) 1.1f else 1.4f)).sp, fontWeight = FontWeight.Bold,
+                        retaking ?: stringResource(R.string.capture_pages, pagesNow), color = text, textAlign = TextAlign.Center,
+                        fontSize = (SkUi.size(SkSize.HEADING_SIZE) * (if (retaking != null) 1.0f else if (low) 1.1f else 1.4f)).sp, lineHeight = (SkUi.size(SkSize.HEADING_SIZE) * 1.5f).sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
+                    if (retake == null) Text(stringResource(R.string.capture_shots, shotsNow), color = text, fontSize = note)
                     if (armed != null) Text(
                         stringResource(if (ShotWriter.tooBright) R.string.capture_burnt else R.string.capture_blurred), color = SkUi.color(SkRole.SHOT_BLURRED), fontSize = note, fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 10.dp),
@@ -361,7 +388,7 @@ fun CaptureScreen(bookId: String, retake: String? = null, onBack: () -> Unit) {
                     lastShot(Modifier.align(Alignment.BottomStart).padding(12.dp))
                 }
                 // The blurred shot is good enough: it stays, and the shutter scans on.
-                if (armed != null) SkPill(stringResource(R.string.capture_keep), Modifier.align(if (narrow) Alignment.CenterEnd else Alignment.BottomEnd).padding(10.dp), icon = Icons.Rounded.Check) { ShotWriter.keep() }
+                if (armed != null) SkPill(stringResource(R.string.capture_keep), Modifier.align(if (narrow) Alignment.CenterEnd else Alignment.BottomEnd).padding(10.dp), icon = Icons.Rounded.Check) { ShotWriter.keep(); if (retake != null) onBack() }
             }
         }
     }

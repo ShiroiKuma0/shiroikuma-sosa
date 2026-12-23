@@ -45,6 +45,12 @@ object Exporter {
 
     fun open(id: String) { if (!writing) { outcome = null; book = id } }
 
+    /** What the book says of itself in the file: what is set for it, the language its text is read in and the day it was begun where nothing is. */
+    fun tags(book: Project): shiroikuma.sosa.export.Tags = shiroikuma.sosa.export.Tags(
+        title = book.name, author = book.author.trim(), tags = book.tags, language = book.tongue.ifBlank { book.language.takeIf { it in Texts.LANGUAGES } ?: "" },
+        published = book.published, date = book.added.ifBlank { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(book.created)) }, publisher = book.publisher,
+    )
+
     /** Leaves the export: not while a file is being written. */
     fun close() { if (!writing) { outcome = null; book = null } }
 
@@ -54,10 +60,21 @@ object Exporter {
     fun pages(book: Project, words: Boolean = false): List<Export.Page> {
         // a page that came out of a PDF is as fine as it came; a page made from a shot is taken to be of the usual fineness
         val fine = book.shots.filter { it.given && it.density > 0 }.associate { it.file to it.density }
-        return Processor.pages(book).filter { it.page != null && !it.out }.mapNotNull { p ->
+        val all = Processor.pages(book)
+        // One page taken again by itself fills the shot, and is larger in points than the book's pages, which were two to a shot:
+        // it is as much finer, and comes out at the book's size on paper. Its picture stays as it is.
+        fun high(p: BookPage): Int = p.page?.page?.let { it[3] - it[1] } ?: 0
+        val usual = all.filter { it.page != null && !it.shot.given && it.page.side != "S" && high(it) > 0 }.map { high(it) }.sorted().let { if (it.isEmpty()) 0 else it[it.size / 2] }
+        val alone = book.shots.filter { it.only.isNotEmpty() }.map { it.file }.toSet()
+        fun fineness(p: BookPage): Double {
+            fine[p.shot.shot]?.let { return it }
+            if (usual <= 0 || p.shot.shot !in alone || p.page?.side != "S" || high(p) <= 0) return Export.FINE
+            return (Export.FINE * high(p) / usual).coerceIn(Export.FINE * 0.5, Export.FINE * 3)
+        }
+        return all.filter { it.page != null && !it.out }.mapNotNull { p ->
             p.file?.takeIf { it.isFile }?.let { f ->
                 val said = if (!words) emptyList() else Processor.whole(book.id, p)?.let { w -> Texts.said(w, p.page!!, p.fix, Texts.tag(book, p.fix)) }.orEmpty()
-                Export.Page(f, p.page?.colour != true && f.extension.lowercase() == "png", fine[p.shot.shot] ?: Export.FINE, said)
+                Export.Page(f, p.page?.colour != true && f.extension.lowercase() == "png", fineness(p), said)
             }
         }
     }
@@ -134,7 +151,7 @@ object Exporter {
                 // the directory may have given the file another name, where one of this name was there already
                 runCatching { app.contentResolver.query(doc, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> name = n } } }
                 val size = checkNotNull(app.contentResolver.openOutputStream(doc, "w")) { "the file could not be opened" }.buffered(1 shl 16).use { out ->
-                    Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density) }, out, project.name, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality)) { n -> done = n; !stop }
+                    Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density) }, out, project.name, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality), tags(project)) { n -> done = n; !stop }
                 }
                 if (size < 0) Outcome(project.name, name, 0, done, true, "") else {
                     done = pages.size

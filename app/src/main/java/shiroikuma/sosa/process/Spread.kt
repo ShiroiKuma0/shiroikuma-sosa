@@ -21,6 +21,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * FairScan's segmentation network (GPL-3.0, github.com/pynicolas/fairscan-segmentation-model), run through
@@ -368,6 +369,107 @@ object Spread {
         return best
     }
 
+    /** Whether the column [x] of the flat spread holds print between the rows [y0] and [y1]: points much darker than the column's own paper. */
+    private fun printed(f: Flat, x: Int, y0: Int, y1: Int, hist: IntArray): Boolean {
+        val s = f.shape; val g = f.gray
+        if (s.colCount[x] == 0 || s.top[x] > max(y0, f.h / 5) || s.bottom[x] < min(y1, f.h - f.h / 5)) return false
+        hist.fill(0); var n = 0
+        var y = y0
+        while (y < y1) { hist[g.at(y, x)]++; n++; y += 4 }
+        val dark = (Num.percentile(hist, 80.0) * 0.6).toInt()
+        var ink = 0
+        for (v in 0 until dark) ink += hist[v]
+        return ink > 0.012 * n
+    }
+
+    /**
+     * The fold [gx] moved off the print. A page that bulges over the fold throws its shade short of it, and the fold was
+     * found in that shade, through the ends of the page's lines (shot 59 of `.scratch/stage2/in/anticka`: 36 points off,
+     * the last letters of every line cut away). The fold is put into the band without print it lies in, or the nearest
+     * one within 6 in 100 of the pages' width, and there away from the print ([AWAY_PRINT]); with no such band it stays.
+     * The second pass, which follows the fold as a line, does the same with its line ([Flatten.foldLine]): it looks for
+     * the darkest line again, and went back into the shade. Not where colour lies at the fold: a picture that runs up to
+     * it is no print to step off (the cookbook `test2`, where the fold went a fortieth into the facing page).
+     */
+    fun clear(f: Flat, gx: Int, from: Double = 0.2, to: Double = 0.8): Int {
+        val s = f.shape
+        val (px0, px1) = span(s.colCount); val (py0, py1) = span(s.rowCount)
+        val pw = px1 - px0; val ph = py1 - py0
+        if (pw < 50 || ph < 50 || gx !in 0 until f.w) return gx
+        val hist = IntArray(256); val y0 = py0 + (ph * from).toInt(); val y1 = py0 + (ph * to).toInt()
+        val reach = (pw * 0.06).toInt(); val a = max(0, gx - reach); val b = min(f.w - 1, gx + reach)
+        // colour beyond the paper's own tint, which a warm lamp or a tinted paper has everywhere
+        val tints = IntArray(256); var seen = 0; val point = ByteArray(3)
+        var cy = y0
+        while (cy < y1) { var cx = a; while (cx <= b) { f.image.get(cy, cx, point); val c0 = point[0].toInt() and 255; val c1 = point[1].toInt() and 255; val c2 = point[2].toInt() and 255
+            tints[max(c0, max(c1, c2)) - min(c0, min(c1, c2))]++; seen++; cx += 6 }; cy += 16 }
+        val paper = Num.percentile(tints, 50.0).toInt(); var coloured = 0
+        for (v in min(255, paper + 50)..255) coloured += tints[v]
+        if (coloured > 0.03 * seen) return gx
+        val print = BooleanArray(b - a + 1) { printed(f, a + it, y0, y1, hist) }
+        // the bands without print, and the one the fold lies in or nearest to
+        val band = max(4, (pw * 0.012).toInt()); val away = (pw * AWAY_PRINT).toInt()
+        var best: IntArray? = null; var far = Int.MAX_VALUE
+        var x = a
+        while (x <= b) {
+            if (print[x - a]) { x++; continue }
+            var end = x
+            while (end + 1 <= b && !print[end + 1 - a]) end++
+            if (end - x + 1 >= band) { val d = if (gx < x) x - gx else if (gx > end) gx - end else 0; if (d < far) { far = d; best = intArrayOf(x, end) } }
+            x = end + 1
+        }
+        val run = best ?: return gx
+        // inside it, away from the print on either side — an end of the band at the end of what was looked at is no print
+        // — and only where the band has that room on both sides: in a narrow gutter the fold stays where it was found, just
+        // off the print. Pushed to the middle there, it came nearer to the facing page's print than that page's rim allows,
+        // and whole paragraphs at the head of right pages fell out of their print (shots 25, 29, 30 of `test1`).
+        val near = max(2, (pw * 0.004).toInt())
+        val room = if (run[1] - run[0] >= 2 * away || run[0] == a || run[1] == b) away else near
+        val lo = if (run[0] == a) run[0] else run[0] + room; val hi = if (run[1] == b) run[1] else run[1] - room
+        return if (lo > hi) (run[0] + run[1]) / 2 else gx.coerceIn(lo, hi)
+    }
+
+    /**
+     * How far from print the fold stays, as a share of the pages' width, where the band between the two pages' print has
+     * the room: what lies in a page's rim is taken for dirt and cleaned away ([Cut.inner], 2 in 100 of the page's width),
+     * and lines that ended nearer to the fold than that lost their last letters — whole in the laid page, gone from the
+     * finished one (page 142 of `.scratch/stage2/in/anticka`).
+     */
+    private const val AWAY_PRINT = 0.014
+
+    /**
+     * The fold beside one page: where a shot that was to show one page of a spread took a strip of the facing page too
+     * ([left]: the page wanted is the left one, the strip lies on its right). Told by the print: the facing page's lines
+     * run out over the paper's edge, where no page has print, and an empty band — the two inner margins — lies between
+     * them and the page's own. The fold is the middle of that band; below 0 where there is no such strip. The dark
+     * valley and the dip of the rim that [fold] goes by are too faint so far from the middle (0.02 on such a shot,
+     * as on any page).
+     */
+    fun beside(f: Flat, left: Boolean): Int {
+        val s = f.shape
+        val (px0, px1) = span(s.colCount); val (py0, py1) = span(s.rowCount)
+        val pw = px1 - px0; val ph = py1 - py0
+        if (pw < 50 || ph < 50) return -1
+        val g = f.gray; val hist = IntArray(256)
+        val y0 = py0 + ph / 5; val y1 = py1 - ph / 5
+        // per column, seen from the strip's side (i = 0 at the paper's edge): whether it holds print
+        val print = BooleanArray(pw) { i -> printed(f, if (left) px1 - 1 - i else px0 + i, y0, y1, hist) }
+        val hole = max(2, pw / 50)
+        // the strip: print from within a twentieth of the edge on, with no hole wider than a fiftieth
+        var first = -1
+        for (i in 0 until pw / 20) if (print[i]) { first = i; break }
+        if (first < 0) return -1
+        var end = first; var i = first
+        while (i < pw && i - end <= hole) { if (print[i]) end = i; i++ }
+        // the band without print behind it, up to the page's own print
+        var next = end + 1
+        while (next < pw && !print[next]) next++
+        val band = next - end - 1
+        if (next >= pw || end + 1 < 0.03 * pw || end > 0.4 * pw || band < 0.03 * pw || band > 0.25 * pw) return -1
+        val at = (end + next) / 2
+        return if (left) px1 - 1 - at else px0 + at
+    }
+
     /** The points that are clearly coloured once the paper's own tone is taken out, as 0 and 255. */
     fun chroma(f: Flat): Mat = bag { b ->
         val ch = ArrayList<Mat>(); Core.split(f.image, ch); ch.forEach { b.own(it) }
@@ -410,23 +512,27 @@ object Spread {
     }
 
     /** The first pass over one flattened spread. [single] says that the shots of this book hold one page each. */
-    fun analyse(f: Flat, quad: DoubleArray, single: Boolean, hand: Double? = null): SpreadInfo {
+    fun analyse(f: Flat, quad: DoubleArray, single: Boolean, hand: Double? = null, only: String = ""): SpreadInfo {
         val s = f.shape
         val (px0, px1) = span(s.colCount); val (py0, py1) = span(s.rowCount)
         val pw = px1 - px0; val ph = py1 - py0
         // with the outline set by hand, the fold is where the hand put it, and a single page is one because the hand says so
         val one = if (hand != null) hand < 0 else single || pw.toDouble() / ph < 0.95
-        val gx = if (one) -1 else if (hand != null) foldAt(hand, f.w).coerceIn(px0 + 1, max(px0 + 1, px1 - 1)) else fold(f, px0, pw, py0, ph)
-        val rects = if (one) listOf(intArrayOf(px0, py0, px1, py1)) else listOf(intArrayOf(px0, py0, gx, py1), intArrayOf(gx, py0, px1, py1))
+        val gx = if (one) -1 else if (hand != null) foldAt(hand, f.w).coerceIn(px0 + 1, max(px0 + 1, px1 - 1)) else clear(f, fold(f, px0, pw, py0, ph))
+        // One page of a spread taken again by itself ([only], its side) often shows a strip of the page beside it; the page
+        // ends at the fold then, and is laid as that side of a spread, by the fold. Left in, the strip's cut lines were read with the page, which read badly for them alone.
+        val strip = if (one && hand == null && (only == "L" || only == "R")) beside(f, only == "L") else -1
+        val rects = if (one && strip >= 0) listOf(if (only == "L") intArrayOf(px0, py0, strip, py1) else intArrayOf(strip, py0, px1, py1))
+            else if (one) listOf(intArrayOf(px0, py0, px1, py1)) else listOf(intArrayOf(px0, py0, gx, py1), intArrayOf(gx, py0, px1, py1))
         val col = chroma(f)
         val pages = rects.mapIndexed { i, r ->
             val ix = ((r[2] - r[0]) * .04).toInt(); val iy = ((r[3] - r[1]) * .04).toInt()
             val inner = Rect(r[0] + ix, r[1] + iy, max(1, r[2] - r[0] - 2 * ix), max(1, r[3] - r[1] - 2 * iy))
             val part = col.submat(inner)
-            try { PageArea(if (one) 'S' else "LR"[i], r, Core.mean(part).`val`[0] / 255.0, within(part)) } finally { part.release() }
+            try { PageArea(if (one && strip >= 0) only[0] else if (one) 'S' else "LR"[i], r, Core.mean(part).`val`[0] / 255.0, within(part)) } finally { part.release() }
         }
         val hands = try { fingers(f, col) } finally { col.release() }
-        return SpreadInfo(quad, f.w, f.h, gx, pages, hands)
+        return SpreadInfo(quad, f.w, f.h, if (strip >= 0) strip else gx, pages, hands)
     }
 
     /** The rim of a page: this share of its width and of its height along every edge ([within]). */

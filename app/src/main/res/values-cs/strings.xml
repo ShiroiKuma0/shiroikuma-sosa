@@ -238,6 +238,20 @@
     <string name="book_name_hint">Název knihy</string>
     <string name="book_create">Vytvořit</string>
     <string name="book_rename">Přejmenovat</string>
+    <string name="details_title">Údaje o knize</string>
+    <string name="details_keep">Uložit</string>
+    <string name="details_name">Název</string>
+    <string name="details_author">Autor</string>
+    <string name="details_author_hint">Více autorů oddělte „ &amp; “</string>
+    <string name="details_tags">Štítky</string>
+    <string name="details_tags_hint">Oddělené čárkami</string>
+    <string name="details_language">Jazyk</string>
+    <string name="details_language_hint">Kód, například cs</string>
+    <string name="details_published">Vydáno</string>
+    <string name="details_date">Datum</string>
+    <string name="details_day_hint">2026-12-20, nebo 2026-12, nebo 2026</string>
+    <string name="details_publisher">Nakladatel</string>
+    <string name="details_note">Tyto údaje se ukládají do exportovaného PDF tak, jak je čte Calibre, a načítají se z PDF, které importujete. „Datum“ je den, kdy kniha přibyla do knihovny; pokud je nezměníte, je to den, kdy jste knihu založili.</string>
     <string name="book_rename_done">Uložit</string>
     <string name="book_delete">Smazat knihu</string>
     <string name="book_delete_ask">Kniha „%1$s“ a její snímky (%2$d) budou navždy smazány.</string>
@@ -334,6 +348,11 @@
     <string name="shot_blurred_mark">Rozmazaný</string>
     <string name="shot_retake">Vyfotit znovu</string>
     <string name="capture_retaking">Znovu se fotí snímek %1$d</string>
+    <string name="capture_retaking_page">Znovu se fotí stránka %1$d (%2$s)</string>
+    <string name="capture_pages">Stránek: %1$d</string>
+    <string name="capture_shots">Snímků: %1$d</string>
+    <string name="page_not_passing">Už nepatří mezi filtrované stránky</string>
+    <string name="page_retake_both">Vyfotit znovu obě stránky, levou i pravou</string>
     <string name="sk_size_blur_edge">Rozmazaný: hrany tisku méně strmé než tato hodnota</string>
 
     <!-- The pages made from the shots -->

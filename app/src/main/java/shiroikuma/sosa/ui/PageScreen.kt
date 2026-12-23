@@ -26,9 +26,13 @@ import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.CropPortrait
+import androidx.compose.material.icons.rounded.VerticalSplit
 import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Polyline
 import androidx.compose.material.icons.rounded.PostAdd
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TextFields
@@ -88,7 +92,7 @@ fun roomy(width: androidx.compose.ui.unit.Dp): Boolean = width >= 600.dp
  * beside the grid of its book, and this screen gives way to it.
  */
 @Composable
-fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) -> Unit, onShot: (Int) -> Unit) {
+fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) -> Unit, onShot: (Int) -> Unit, onRetake: (String, String) -> Unit) {
     val book = ProjectStore.get(bookId)
     val pages = remember(book?.pages, book?.shots, book?.rightFirst, book?.fixes) { book?.let { Processor.pages(it) }.orEmpty() }
     if (book == null || pages.getOrNull(index) == null) { LaunchedEffect(Unit) { onBack() }; return }
@@ -98,7 +102,7 @@ fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
         if (roomy(maxWidth)) { LaunchedEffect(Unit) { onBack() }; return@BoxWithConstraints }
         Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
             if (!Full.on) TopBar(stringResource(R.string.page_title, book.name, index + 1, pages.size), onBack)
-            PagePane(bookId, index, Modifier.fillMaxWidth().weight(1f), onIndex, onShot)
+            PagePane(bookId, index, Modifier.fillMaxWidth().weight(1f), onIndex, onShot, onRetake)
         }
     }
 }
@@ -111,7 +115,7 @@ fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> Unit, onShot: (Int) -> Unit) {
+fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> Unit, onShot: (Int) -> Unit, onRetake: (String, String) -> Unit) {
     val book = ProjectStore.get(bookId)
     val pages = remember(book?.pages, book?.shots, book?.rightFirst, book?.fixes) { book?.let { Processor.pages(it) }.orEmpty() }
     val page = pages.getOrNull(index)
@@ -356,6 +360,8 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             if (page.fix?.shaped == true && p?.how != shiroikuma.sosa.process.Cut.HAND) append(" · ").append(stringResource(R.string.page_mark_hand))
             if (page.shot.given) append(" · ").append(stringResource(R.string.page_mark_given))
             if (page.out) append(" · ").append(stringResource(R.string.page_mark_out))
+            // the page stays in view when it leaves what the review is narrowed to — a retake that reads well now —, and says so
+            if (index !in passing) append(" · ").append(stringResource(R.string.page_not_passing))
             if (Processor.running == bookId && Processor.step != Processor.READING) append(" · ").append(stringResource(R.string.page_working))
             // what was read of the page: its language and its lines
             val tag = book?.let { Texts.tag(it, page.fix) } ?: ""
@@ -368,31 +374,55 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             fontWeight = if (page.out) FontWeight.Bold else FontWeight.Normal,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
-        if (p != null && p.done && p.error.isEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SkPill(stringResource(R.string.page_cut), icon = Icons.Rounded.Crop, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
+        // The pills are put in order by hand: held and carried (白い熊, 2026-12-23). One set, the page's tools and its shot's.
+        val pills = ArrayList<PillItem>()
+        fun pill(key: String, content: @Composable () -> Unit) { pills += PillItem(key, content) }
+        if (p != null && p.done && p.error.isEmpty()) {
+            pill("page_cut") { SkPill(stringResource(R.string.page_cut), icon = Icons.Rounded.Crop, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
                 // a colour page made before its whole picture was kept is made again first
                 if (whole != null) { begin(0); SkToast.show(cutHint) } else { Processor.fixed(context, bookId); SkToast.show(wait) }
-            }
-            SkPill(stringResource(R.string.page_erase), icon = Icons.Rounded.Healing, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
+            } }
+            pill("page_erase") { SkPill(stringResource(R.string.page_erase), icon = Icons.Rounded.Healing, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
                 if (whole != null) { begin(1); SkToast.show(eraseHint) } else { Processor.fixed(context, bookId); SkToast.show(wait) }
-            }
-            SkPill(stringResource(R.string.page_tones), icon = Icons.Rounded.Tune, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
+            } }
+            pill("page_tones") { SkPill(stringResource(R.string.page_tones), icon = Icons.Rounded.Tune, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
                 if (whole != null) { begin(2); SkToast.show(tonesHint) } else { Processor.fixed(context, bookId); SkToast.show(wait) }
-            }
-            SkPill(stringResource(R.string.page_turn_left), icon = Icons.Rounded.Rotate90DegreesCcw, iconTint = SkUi.color(SkRole.PAGE_HAND)) { set { it.copy(turn = (it.turn + 3) % 4) } }
-            SkPill(stringResource(R.string.page_turn), icon = Icons.Rounded.Rotate90DegreesCw, iconTint = SkUi.color(SkRole.PAGE_HAND)) { set { it.copy(turn = (it.turn + 1) % 4) } }
+            } }
+            pill("page_turn_left") { SkPill(stringResource(R.string.page_turn_left), icon = Icons.Rounded.Rotate90DegreesCcw, iconTint = SkUi.color(SkRole.PAGE_HAND)) { set { it.copy(turn = (it.turn + 3) % 4) } } }
+            pill("page_turn") { SkPill(stringResource(R.string.page_turn), icon = Icons.Rounded.Rotate90DegreesCw, iconTint = SkUi.color(SkRole.PAGE_HAND)) { set { it.copy(turn = (it.turn + 1) % 4) } } }
             // the two kinds the page is not: between colour and grey its picture stays, and with it the cut
-            if (p.colour) SkPill(stringResource(R.string.page_as_text), icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { set { it.copy(kind = Fix.TEXT, cut = null, whole = false, tilt = 0) } }
-            if (!p.colour || !grey) SkPill(stringResource(R.string.page_as_grey), icon = Icons.Rounded.FilterBAndW, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { if (p.colour) it.copy(kind = Fix.GREY) else it.copy(kind = Fix.GREY, cut = null, whole = false, tilt = 0) } }
-            if (!p.colour || grey) SkPill(stringResource(R.string.page_as_colour), icon = Icons.Rounded.Palette, iconTint = SkUi.color(SkRole.ICON_SHARE)) { set { if (p.colour) it.copy(kind = Fix.COLOUR) else it.copy(kind = Fix.COLOUR, cut = null, whole = false, tilt = 0) } }
-            if (placed.isNotEmpty()) SkPill(stringResource(R.string.page_text_review), opens = true, icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.PAGE_HAND)) { begin(3) }
+            if (p.colour) pill("page_as_text") { SkPill(stringResource(R.string.page_as_text), icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { set { it.copy(kind = Fix.TEXT, cut = null, whole = false, tilt = 0) } } }
+            if (!p.colour || !grey) pill("page_as_grey") { SkPill(stringResource(R.string.page_as_grey), icon = Icons.Rounded.FilterBAndW, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { if (p.colour) it.copy(kind = Fix.GREY) else it.copy(kind = Fix.GREY, cut = null, whole = false, tilt = 0) } } }
+            if (!p.colour || grey) pill("page_as_colour") { SkPill(stringResource(R.string.page_as_colour), icon = Icons.Rounded.Palette, iconTint = SkUi.color(SkRole.ICON_SHARE)) { set { if (p.colour) it.copy(kind = Fix.COLOUR) else it.copy(kind = Fix.COLOUR, cut = null, whole = false, tilt = 0) } } }
+            if (placed.isNotEmpty()) pill("page_text_review") { SkPill(stringResource(R.string.page_text_review), opens = true, icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.PAGE_HAND)) { begin(3) } }
             // a text set by hand, or come with a PDF, can be thrown away for the page to be read anew
-            if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile }) SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true }
-            SkPill(stringResource(R.string.page_language), opens = true, icon = Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { asking = true }
-            if (page.out) SkPill(stringResource(R.string.page_take_in), icon = Icons.Rounded.Visibility, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = false) } }
-            else SkPill(stringResource(R.string.page_leave_out), icon = Icons.Rounded.VisibilityOff, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = true) } }
-            if (page.fix?.shaped == true) SkPill(stringResource(R.string.page_auto), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { it.copy(cut = null, whole = false, kind = "", erase = emptyList(), turn = 0, tilt = 0, dark = 0, bright = 0, contrast = 0, sat = 0, paper = 0) } }
+            if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile }) pill("page_text_again") { SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true } }
+            pill("page_language") { SkPill(stringResource(R.string.page_language), opens = true, icon = Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { asking = true } }
+            if (page.out) pill("page_out") { SkPill(stringResource(R.string.page_take_in), icon = Icons.Rounded.Visibility, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = false) } } }
+            else pill("page_out") { SkPill(stringResource(R.string.page_leave_out), icon = Icons.Rounded.VisibilityOff, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = true) } } }
+            if (page.fix?.shaped == true) pill("page_auto") { SkPill(stringResource(R.string.page_auto), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { it.copy(cut = null, whole = false, kind = "", erase = emptyList(), turn = 0, tilt = 0, dark = 0, bright = 0, contrast = 0, sat = 0, paper = 0) } } }
         }
+        // Taking the page again (白い熊, 2026-12-23): a page of a spread by itself — the new shot gives this page, the old one keeps
+        // the other — or both pages with the one shot. A page that is a shot by itself has the one way.
+        run {
+            val from = book.shots.getOrNull(page.shotNumber - 1)
+            val side = p?.side ?: ""
+            val spread = from != null && from.only.isEmpty() && (side == "L" || side == "R") && page.shot.pages.size == 2
+            if (from != null) pill("shot_retake") { SkPill(stringResource(R.string.shot_retake), icon = Icons.Rounded.PhotoCamera, iconTint = SkUi.color(SkRole.BOOK_CAPTURE_ICON)) { keep(); onRetake(from.file, if (spread) side else "") } }
+            // A page that stands askew — a flap, a page shot from the side — is set right by its four corners, which is the
+            // outline of its shot (白い熊, 2026-12-23: "not in a perfect rectangle"): straight to that tool.
+            if (from != null && !from.given) pill("shot_outline") { SkPill(stringResource(R.string.shot_outline), opens = true, icon = Icons.Rounded.Polyline, iconTint = SkUi.color(SkRole.PAGE_HAND)) { keep(); ShotAsk.outline = true; onShot(page.shotNumber - 1) } }
+            // Two pages that are one picture (白い熊, 2026-12-23): the shot's outline as it was found, without its fold — and back.
+            val hand = from?.let { book.outline(it.file) }
+            if (from != null && spread && page.shot.quad.size == 8) pill("shot_outline_one") { SkPill(stringResource(R.string.shot_outline_one), icon = Icons.Rounded.CropPortrait, iconTint = SkUi.color(SkRole.ICON_CONTACT)) {
+                keep(); ProjectStore.outline(bookId, from.file, hand?.quad ?: page.shot.quad, -1.0); Processor.fixed(context, bookId)
+            } }
+            if (from != null && from.only.isEmpty() && !from.given && side == "S" && hand != null && hand.fold < 0) pill("shot_outline_two") { SkPill(stringResource(R.string.shot_outline_two), icon = Icons.Rounded.VerticalSplit, iconTint = SkUi.color(SkRole.ICON_CONTACT)) {
+                keep(); ProjectStore.outline(bookId, from.file, hand.quad, 0.5); Processor.fixed(context, bookId)
+            } }
+            if (from != null && spread) pill("page_retake_both") { SkPill(stringResource(R.string.page_retake_both), icon = Icons.Rounded.PhotoCamera, iconTint = SkUi.color(SkRole.BOOK_CAPTURE_ICON)) { keep(); onRetake(from.file, "") } }
+        }
+        OrderedPills("page", PAGE_PILLS, pills, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             SkPill(stringResource(R.string.shot_previous), icon = Icons.AutoMirrored.Rounded.ArrowBack, enabled = beside(-1) != null) { beside(-1)?.let(onIndex) }
             SkPill(stringResource(R.string.page_the_shot), opens = true, icon = Icons.Rounded.Image, iconTint = SkUi.color(SkRole.BOOK_CAPTURE_ICON)) { onShot(page.shotNumber - 1) }
@@ -503,3 +533,6 @@ fun ToneScales(look: Fix, text: Boolean, grey: Boolean, all: Boolean = false, on
         }
     }
 }
+
+/** The pills of a page, in the order they stand in before any is moved. */
+private val PAGE_PILLS = listOf("page_cut", "page_erase", "page_tones", "page_turn_left", "page_turn", "page_as_text", "page_as_grey", "page_as_colour", "page_text_review", "page_text_again", "page_language", "page_out", "page_auto", "shot_retake", "shot_outline", "shot_outline_one", "shot_outline_two", "page_retake_both")

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -102,10 +103,41 @@ class MainActivity : ComponentActivity() {
                 var book by rememberSaveable { mutableStateOf("") }
                 var shot by rememberSaveable { mutableStateOf(0) }
                 var page by rememberSaveable { mutableStateOf(0) }
+                // The page shown is held by what it is, not by its place alone: a retake of one page puts a shot into the book, and
+                // the places of the pages behind it move — first down, while the new shot has no page yet, then up again. Held by
+                // its place, the pane showed another page after a retake, now and then (白い熊, 2026-12-23).
+                var pageKey by rememberSaveable { mutableStateOf("") }
+                var stepOn by remember { mutableStateOf(false) }
+                run {
+                    val b = ProjectStore.get(book)
+                    val list = remember(b?.id, b?.pages, b?.shots, b?.rightFirst, b?.fixes) { b?.let { shiroikuma.sosa.work.Processor.pages(it) }.orEmpty() }
+                    var seen by remember { mutableStateOf<List<shiroikuma.sosa.work.BookPage>?>(null) }
+                    // a retake has just ended: for a moment more, the page it left behind gives way to the next one that passes
+                    LaunchedEffect(stepOn) { if (stepOn) { kotlinx.coroutines.delay(4000); stepOn = false } }
+                    LaunchedEffect(list, page, stepOn) {
+                        if (b == null || list.isEmpty()) { seen = list; return@LaunchedEffect }
+                        if (stepOn) {
+                            val passing = shiroikuma.sosa.ui.Review.passing(b, list)
+                            if (passing.isNotEmpty() && page !in passing) { seen = list; pageKey = ""; stepOn = false; page = passing.firstOrNull { it >= page } ?: passing.last(); return@LaunchedEffect }
+                        }
+                        if (seen != null && seen !== list && pageKey.isNotEmpty() && list.getOrNull(page)?.key != pageKey) {
+                            seen = list
+                            val at = list.indexOfFirst { it.key == pageKey }
+                            if (at >= 0) { page = at; return@LaunchedEffect }
+                            // the page is gone — taken again as a shot of its own: the next page that passes the review
+                            val passing = shiroikuma.sosa.ui.Review.passing(b, list)
+                            if (passing.isNotEmpty() && page !in passing) { page = passing.firstOrNull { it >= page } ?: passing.last(); return@LaunchedEffect }
+                        }
+                        seen = list; list.getOrNull(page)?.let { pageKey = it.key }
+                    }
+                }
                 // Which grid the book's screen shows: "shots", "pages", or empty for the pages wherever there are any.
                 var grid by rememberSaveable { mutableStateOf("") }
                 // The file of the shot that is being taken again, on the screen "retake".
                 var retake by rememberSaveable { mutableStateOf("") }
+                // The side of that shot that is taken again alone — "L" or "R" —, empty for the whole shot; and the screen it was asked from.
+                var retakeSide by rememberSaveable { mutableStateOf("") }
+                var retakeFrom by rememberSaveable { mutableStateOf("shot") }
                 // The notice of the page making was tapped: to its book, unless the camera is open.
                 Processor.openBook?.let { wanted ->
                     LaunchedEffect(wanted) {
@@ -133,10 +165,17 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 "ui" -> SkUiScreen(onBack = { screen = "books" }, onOpenAppSettings = null)
                                 "book" -> BookScreen(book, grid, page, onGrid = { grid = it }, onBack = { screen = "books" }, onCapture = { screen = "capture" }, onShot = { shot = it; screen = "shot" },
-                                    onPage = { page = it; screen = "page" }, onPageAt = { page = it })
-                                "page" -> PageScreen(book, page, onBack = { screen = "book" }, onIndex = { page = it }, onShot = { shot = it; screen = "shot" })
-                                "shot" -> ShotScreen(book, shot, onBack = { screen = "book" }, onIndex = { shot = it }, onRetake = { retake = it; screen = "retake" })
-                                "retake" -> CaptureScreen(book, retake, onBack = { screen = "shot" })
+                                    onPage = { page = it; screen = "page" }, onPageAt = { page = it },
+                                    onRetake = { file, side -> retake = file; retakeSide = side; retakeFrom = "book"; screen = "retake" })
+                                "page" -> PageScreen(book, page, onBack = { screen = "book" }, onIndex = { page = it }, onShot = { shot = it; screen = "shot" },
+                                    onRetake = { file, side -> retake = file; retakeSide = side; retakeFrom = "page"; screen = "retake" })
+                                "shot" -> ShotScreen(book, shot, onBack = { screen = "book" }, onIndex = { shot = it }, onRetake = { retake = it; retakeSide = ""; retakeFrom = "shot"; screen = "retake" })
+                                "retake" -> CaptureScreen(book, retake, retakeSide, onBack = {
+                                    // back among the pages: where the review is narrowed and the page taken again has left it, the next
+                                    // one that passes is shown — also when the book only learns of the new shot a moment later
+                                    if (retakeFrom != "shot") stepOn = true
+                                    screen = retakeFrom
+                                })
                                 "capture" -> CaptureScreen(book, onBack = { screen = "book" })
                                 else -> BooksScreen(onOpen = { book = it; grid = ""; page = 0; screen = "book" }, onOpenUi = { screen = "ui" })
                             }

@@ -1,5 +1,6 @@
 package shiroikuma.sosa
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -110,6 +111,39 @@ class ProjectTest {
         assertEquals(full, few, 0.05)
         assertTrue(soft < full * 0.6)
         assertEquals(sharpness.NO_PRINT, sharpness.edge(IntArray(w * h) { 220 }, w, h), 0.0)
+    }
+
+    @Test
+    fun onePageOfASpreadTakenAgainLeavesTwoShotsOfOnePageEach() {
+        fun shot(file: String) = Shot(file, 0, 0, 1, FocusMode.CONTINUOUS)
+        val book = Project("p", "p", 0, shots = listOf(shot("a.jpg"), shot("b.jpg"), shot("c.jpg")))
+        // the left page is read first: its new shot stands before the old one, which keeps its right page
+        val left = book.retaken(shot("n.jpg"), "b.jpg", "L")
+        assertEquals(listOf("a.jpg", "n.jpg", "b.jpg", "c.jpg"), left.shots.map { it.file })
+        assertEquals(listOf("", "L", "R", ""), left.shots.map { it.only })
+        // the right page: behind it — and before it in a book read from the right
+        assertEquals(listOf("a.jpg", "b.jpg", "n.jpg", "c.jpg"), book.retaken(shot("n.jpg"), "b.jpg", "R").shots.map { it.file })
+        assertEquals(listOf("a.jpg", "n.jpg", "b.jpg", "c.jpg"), book.copy(rightFirst = true).retaken(shot("n.jpg"), "b.jpg", "R").shots.map { it.file })
+        // it travels in the book's file, and the old shot is whole again when the new one is deleted
+        val again = ProjectJson.decode("p", ProjectJson.encode(left))!!
+        assertEquals(listOf("", "L", "R", ""), again.shots.map { it.only })
+        assertEquals(listOf("", "b.jpg", "n.jpg", ""), again.shots.map { it.mate })
+        assertEquals(listOf("", "", ""), again.without(setOf("n.jpg")).shots.map { it.only })
+        assertEquals(listOf("a.jpg", "b.jpg", "c.jpg", "n.jpg"), book.retaken(shot("n.jpg"), "gone.jpg", "L").shots.map { it.file })
+    }
+
+    @Test
+    fun brightSpecksInThePaperDoNotMakeSharpPrintSoft() {
+        // Grey print on a paper with a texture: single points far brighter than the paper around them. The paper's
+        // level is the paper's, not the specks' — the figure stays where it is without them, and above the limit.
+        val w = 320; val h = 320
+        fun page(specks: Boolean): IntArray = IntArray(w * h) { i ->
+            val x = i % w; val y = i / w
+            if (y % 20 in 6..9 && x in 40..280 && (x / 4) % 2 == 0) 90 else if (specks && (x * 7 + y * 13) % 11 == 0) 215 else 160
+        }
+        val plain = Sharpness.edge(page(false), w, h); val mottled = Sharpness.edge(page(true), w, h)
+        assertTrue(plain > 0.4)
+        assertEquals(plain, mottled, 0.03)
     }
 
     @Test
@@ -251,5 +285,40 @@ class CaptureLayoutTest {
         // a book from before has none, and what is no code is not taken
         assertEquals("", ProjectJson.decode("p", """{"version":2,"name":"p","created":0}""")!!.language)
         assertEquals("", ProjectJson.decode("p", """{"version":2,"name":"p","created":0,"language":"../x"}""")!!.language)
+    }
+
+    @Test fun theTagsOfABookComeBackOutOfItsFile() {
+        val tags = shiroikuma.sosa.export.Tags(title = "Mirror of <Modernity> & more", author = "Stephen Vlastos & 白い熊", tags = "日本, 歴史", language = "en", published = "2026-12-20", date = "2026-12", publisher = "Univ. of California Press")
+        val out = java.io.ByteArrayOutputStream()
+        val pdf = shiroikuma.sosa.export.Pdf(out, tags.title, tags.author, "test", "D:20261220150000", false, tags)
+        pdf.close()
+        val file = java.io.File.createTempFile("tags", ".pdf"); file.writeBytes(out.toByteArray())
+        try {
+            val found = shiroikuma.sosa.export.PdfPeek.read(file)
+            assertEquals(tags, found.tags)
+            assertEquals(tags.title, found.title)
+            // and written again from what was read, the block is the same
+            assertArrayEquals(shiroikuma.sosa.export.Xmp.write(tags), shiroikuma.sosa.export.Xmp.write(found.tags))
+        } finally { file.delete() }
+        // what Calibre writes: lists with line breaks, a moment in place of a day
+        val calibre = "<dc:creator>\n<rdf:Seq>\n<rdf:li>A B</rdf:li>\n<rdf:li>C D</rdf:li>\n</rdf:Seq>\n</dc:creator><dc:date><rdf:Seq><rdf:li>2026-12-20T00:00:00+01:00</rdf:li></rdf:Seq></dc:date><dc:publisher>\n<rdf:Bag/>\n</dc:publisher><calibre:timestamp>2026-12-20T15:00:27+01:00</calibre:timestamp>"
+        val read = shiroikuma.sosa.export.Xmp.read(calibre)
+        assertEquals("A B & C D", read.author); assertEquals("2026-12-20", read.published); assertEquals("2026-12-20", read.date); assertEquals("", read.publisher)
+    }
+
+    @Test fun aCarriedPillStandsWhereItWasDropped() {
+        fun r(x: Float, y: Float) = androidx.compose.ui.geometry.Rect(x, y, x + 100f, y + 40f)
+        val bounds = mapOf("a" to r(0f, 0f), "b" to r(110f, 0f), "c" to r(220f, 0f), "d" to r(0f, 50f))
+        val keys = listOf("a", "b", "c", "d")
+        fun at(x: Float, y: Float) = shiroikuma.sosa.ui.dropped(keys, "a", androidx.compose.ui.geometry.Offset(x, y), bounds)
+        assertEquals(keys, at(130f, 20f))                              // over b, its middle not crossed yet
+        assertEquals(listOf("b", "a", "c", "d"), at(190f, 20f))       // past the middle of b
+        assertEquals(listOf("b", "c", "a", "d"), at(400f, 20f))       // beyond the end of the first row
+        assertEquals(listOf("b", "c", "d", "a"), at(300f, 70f))       // beyond the end of the second
+        // b has made room and lies where a was: a, still over it, is not sent back
+        val after = mapOf("b" to r(0f, 0f), "a" to r(110f, 0f), "c" to r(220f, 0f), "d" to r(0f, 50f))
+        assertEquals(listOf("b", "a", "c", "d"), shiroikuma.sosa.ui.dropped(listOf("b", "a", "c", "d"), "a", androidx.compose.ui.geometry.Offset(90f, 20f), after))
+        // a kept order: what is no more falls out, what came since stands at the end
+        assertEquals(listOf("c", "a", "b", "d"), shiroikuma.sosa.ui.pillOrder("c,x,a", keys))
     }
 }

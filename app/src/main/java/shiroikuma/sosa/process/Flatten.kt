@@ -322,7 +322,16 @@ object Flatten {
         }
         val darkest = prof.indices.minByOrNull { prof[it] }!!
         if (prof[reach] - prof[darkest] >= 6) at0 += darkest - reach
-        return Poly.line(line.slope, at0)
+        // off the print, as the first pass's fold: the darkest line may be the shade of a page that bulges over the fold
+        // — asked in three bands down the page, since the line leans: where the bands ask for different steps, the line is laid anew
+        val parts = arrayOf(doubleArrayOf(0.12, 0.42), doubleArrayOf(0.35, 0.65), doubleArrayOf(0.58, 0.88))
+        val by = DoubleArray(3) { rect[1] + (rect[3] - rect[1]) * (parts[it][0] + parts[it][1]) / 2 }
+        val bx = DoubleArray(3) { val x = Num.round(line.slope * by[it] + at0); Spread.clear(f, x, parts[it][0], parts[it][1]).toDouble() }
+        val moved = (0..2).any { abs(bx[it] - (line.slope * by[it] + at0)) >= 1 }
+        if (!moved) return Poly.line(line.slope, at0)
+        val my = by.average(); val mx = bx.average()
+        val slope = (0..2).sumOf { (by[it] - my) * (bx[it] - mx) } / (0..2).sumOf { (by[it] - my) * (by[it] - my) }
+        return Poly.line(slope, mx - slope * my)
     }
 
     /** How the page [side] of a spread (its [rect] and the fold [gx] from the first pass) is laid flat; [fingers] is the spread's finger mask, reduced. */

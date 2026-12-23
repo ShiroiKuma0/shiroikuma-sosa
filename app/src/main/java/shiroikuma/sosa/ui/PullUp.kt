@@ -56,6 +56,7 @@ fun Modifier.verticalDrag(enabled: Boolean, onDrag: (Float) -> Unit, onEnd: (Flo
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.size > 1) { if (vertical != true) vertical = false; break }
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (PillCarry.on) { vertical = false; break }      // a pill is carried: the way up and down is its own
             val dx = change.position.x - down.position.x
             val dy = change.position.y - down.position.y
             if (vertical == null && (abs(dx) > slop || abs(dy) > slop)) {

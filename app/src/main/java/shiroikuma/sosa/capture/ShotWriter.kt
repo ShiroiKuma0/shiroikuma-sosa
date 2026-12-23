@@ -96,6 +96,8 @@ object ShotWriter {
     fun write(
         context: Context, projectId: String, file: String, captured: Captured,
         arrow: Int, mode: FocusMode, lamp: Boolean, sincePreviousPressMs: Long, replaces: Boolean = false,
+        /** One page of a spread taken again: the shot whose page the new shot gives anew, and the side ("L" or "R"). */
+        page: Pair<String, String>? = null,
     ) {
         val app = context.applicationContext
         executor.execute {
@@ -129,9 +131,12 @@ object ShotWriter {
             val measured = SystemClock.elapsedRealtime()
             val wait = (captured.fireAt - captured.pressAt).toInt()
             if (ok) {
+                // a shot taken again goes on giving the side it gave
+                val was = ProjectStore.get(projectId)?.shots?.firstOrNull { it.file == file }
                 val shot = Shot(
+                    only = was?.only ?: "", mate = was?.mate ?: "",
                     file = file, arrow = arrow, rotation = captured.rotation, time = System.currentTimeMillis(), focusMode = mode,
-                    sharpness = sharpness, edge = edge, width = captured.width, height = captured.height,
+                    sharpness = sharpness, edge = edge, edgeBy = Sharpness.EDGE_BY, width = captured.width, height = captured.height,
                     focusDioptres = captured.dioptres, focusWaitMs = wait, lamp = lamp,
                 )
                 // behind the shot it is to follow, where shots are being put in; a shot taken again keeps its place
@@ -139,8 +144,11 @@ object ShotWriter {
                 val new = ProjectStore.get(projectId)?.shots?.none { it.file == file } == true
                 // a shot taken again: the text that came with the page it replaces is not its own
                 ProjectStore.texts(projectId)?.listFiles()?.filter { it.name.startsWith(shot.file.substringBeforeLast('.') + "_") }?.forEach { it.delete() }
-                ProjectStore.update(projectId) { p -> p.with(shot, after) }
-                if (after != null && new) ProjectStore.insertAfter[projectId] = file
+                if (page != null && new) ProjectStore.update(projectId) { p -> p.retaken(shot, page.first, page.second) }
+                else {
+                    ProjectStore.update(projectId) { p -> p.with(shot, after) }
+                    if (after != null && new) ProjectStore.insertAfter[projectId] = file
+                }
                 // its pages are made at once, behind the camera
                 shiroikuma.sosa.work.Processor.kick(app, projectId)
             }
@@ -171,18 +179,20 @@ object ShotWriter {
     }
 
     /**
-     * Measures the shots of the project that have no edge figure yet — those taken before there was one —
-     * behind whatever is being written. Any thread.
+     * Measures the shots of the project that have no edge figure yet — those taken before there was one — and those
+     * whose figure is of an older measure (`Sharpness.EDGE_BY`), behind whatever is being written. A page out of a PDF
+     * is no shot and has none. Any thread.
      */
     fun measureMissing(projectId: String) {
-        val missing = ProjectStore.get(projectId)?.shots?.filter { it.edge == -1.0 }?.map { it.file } ?: return
+        fun due(s: Shot) = !s.given && (s.edge == -1.0 || s.edgeBy < Sharpness.EDGE_BY)
+        val missing = ProjectStore.get(projectId)?.shots?.filter { due(it) }?.map { it.file } ?: return
         if (missing.isEmpty()) return
         executor.execute {
             val found = HashMap<String, Double>()
             val originals = ProjectStore.originals(projectId) ?: return@execute
             for (file in missing) runCatching { found[file] = edgeOf(File(originals, file).readBytes()) }
             if (found.isNotEmpty()) {
-                ProjectStore.update(projectId) { p -> p.copy(shots = p.shots.map { s -> found[s.file]?.takeIf { s.edge == -1.0 }?.let { s.copy(edge = it) } ?: s }) }
+                ProjectStore.update(projectId) { p -> p.copy(shots = p.shots.map { s -> found[s.file]?.takeIf { due(s) }?.let { s.copy(edge = it, edgeBy = Sharpness.EDGE_BY) } ?: s }) }
                 main.post { written++ }
             }
         }

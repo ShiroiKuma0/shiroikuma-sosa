@@ -54,6 +54,8 @@ data class Shot(
     val sharpness: Double = -1.0,
     /** How steep the edges of the print are (Sharpness.edge): -1 while not measured, -2 when there is too little print to judge. */
     val edge: Double = -1.0,
+    /** Which measure [edge] was taken with (Sharpness.EDGE_BY); a figure of an older one is taken anew when the book is opened. */
+    val edgeBy: Int = 1,
     val width: Int = 0,
     val height: Int = 0,
     /** The lens' distance in dioptres as the camera reported it; below 0 when it reported none. */
@@ -65,6 +67,14 @@ data class Shot(
     val given: Boolean = false,
     /** How fine the picture of a page that came out of a PDF is, in points an inch: with it the page keeps its size on paper. 0 where it is not known. */
     val density: Double = 0.0,
+    /**
+     * The one side of this shot that belongs to the book — "L" or "R" —, empty for all of it. One page of a spread taken
+     * again leaves two shots that each give one page: the old one its other side, the new one the side that was wanted
+     * (or the single page it shows, where only that page was photographed). The page not used stays in the shot, unseen.
+     */
+    val only: String = "",
+    /** The shot this one shares a spread with, where [only] came by a page taken again: when one of the two is deleted, the other is whole again. */
+    val mate: String = "",
 ) {
     /** How far the stored picture is turned clockwise so that the top of the page is up. */
     val uprightTurn: Int get() = uprightTurn(rotation, arrow)
@@ -100,6 +110,12 @@ data class Project(
     val outlines: List<shiroikuma.sosa.process.Outline> = emptyList(),
     /** Who wrote the book: it goes into the exported file beside the title, which is [name]. */
     val author: String = "",
+    /**
+     * What else the book says of itself in its file (`export.Tags`): its tags, with commas between them; the code of its
+     * language — empty for the language its text is read in —; when it was published; the day it came into the library —
+     * empty for the day it was begun —; its publisher.
+     */
+    val tags: String = "", val tongue: String = "", val published: String = "", val added: String = "", val publisher: String = "",
     /** The quality the book is exported in: a place in `Export.LEVELS`; 1 is the usual one. */
     val quality: Int = 1,
     /** The language of the book's text: a code of `Texts.LANGUAGES`, `none` for a book that is not read, empty for what the pages say themselves. */
@@ -169,6 +185,25 @@ data class Project(
     }
 
     /** The book with the shots [files] taken out and put back, in their order, before the shot [before] — at the end where that is null, or one of them. */
+    /**
+     * The book with one page of a spread taken again: [shot] gives the page [side] ("L" or "R") in the place of the one
+     * the shot [of] gave, and [of] keeps its other side. The new shot stands where its page is read — before [of] where
+     * the page is the first of the two, behind it otherwise. Where [of] is no longer there, the shot goes to the end.
+     */
+    fun retaken(shot: Shot, of: String, side: String): Project {
+        val at = shots.indexOfFirst { it.file == of }
+        if (at < 0) return copy(shots = shots + shot)
+        val other = if (side == "L") "R" else "L"
+        val first = side == (if (rightFirst) "R" else "L")
+        val list = shots.toMutableList()
+        list[at] = list[at].copy(only = other, mate = shot.file)
+        list.add(if (first) at else at + 1, shot.copy(only = side, mate = of))
+        return copy(shots = list)
+    }
+
+    /** The book without the shots [files]. A shot that shared its spread with one of them (`Shot.mate`) gives both its pages again. */
+    fun without(files: Set<String>): Project = copy(shots = shots.filter { it.file !in files }.map { if (it.mate in files) it.copy(only = "", mate = "") else it })
+
     fun moved(files: Set<String>, before: String?): Project {
         val going = shots.filter { it.file in files }
         if (going.isEmpty()) return this
@@ -198,6 +233,7 @@ object ProjectJson {
         put("capture_size", project.captureSize.key)
         put("page_numbers", project.pageNumbers)
         put("author", project.author)
+        put("tags", project.tags); put("tongue", project.tongue); put("published", project.published); put("added", project.added); put("publisher", project.publisher)
         put("quality", project.quality)
         put("language", project.language)
         put("arrow", project.arrow)
@@ -211,6 +247,7 @@ object ProjectJson {
                     put("focus_mode", s.focusMode.key)
                     put("sharpness", s.sharpness)
                     put("edge", s.edge)
+                    put("edge_by", s.edgeBy)
                     put("width", s.width)
                     put("height", s.height)
                     put("focus_dioptres", s.focusDioptres.toDouble())
@@ -218,6 +255,8 @@ object ProjectJson {
                     put("lamp", s.lamp)
                     if (s.given) put("given", true)
                     if (s.density > 0) put("density", s.density)
+                    if (s.only.isNotEmpty()) put("only", s.only)
+                    if (s.mate.isNotEmpty()) put("mate", s.mate)
                 })
             }
         })
@@ -239,6 +278,7 @@ object ProjectJson {
             captureSize = CaptureSize.of(o.optString("capture_size")),
             pageNumbers = o.optBoolean("page_numbers", true),
             author = o.optString("author", ""),
+            tags = o.optString("tags", ""), tongue = o.optString("tongue", ""), published = o.optString("published", ""), added = o.optString("added", ""), publisher = o.optString("publisher", ""),
             quality = o.optInt("quality", 1).coerceIn(0, 9),
             language = o.optString("language", "").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "",
             arrow = quarter(o.optInt("arrow", 0)),
@@ -253,6 +293,7 @@ object ProjectJson {
                     focusMode = FocusMode.of(s.optString("focus_mode")),
                     sharpness = s.optDouble("sharpness", -1.0),
                     edge = s.optDouble("edge", -1.0),
+                    edgeBy = s.optInt("edge_by", 1),
                     width = s.optInt("width", 0),
                     height = s.optInt("height", 0),
                     focusDioptres = s.optDouble("focus_dioptres", -1.0).toFloat(),
@@ -260,6 +301,8 @@ object ProjectJson {
                     lamp = s.optBoolean("lamp", false),
                     given = s.optBoolean("given", false),
                     density = s.optDouble("density", 0.0).let { if (it.isFinite() && it > 0) it else 0.0 },
+                    only = s.optString("only", "").takeIf { it == "L" || it == "R" } ?: "",
+                    mate = s.optString("mate", ""),
                 )
             },
             pages = (o.optJSONArray("pages") ?: JSONArray()).toString(),

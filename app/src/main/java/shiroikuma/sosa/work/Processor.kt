@@ -86,19 +86,24 @@ object Processor {
         return RecordsJson.decode(runCatching { JSONArray(book.pages) }.getOrNull()).filter { times[it.shot] == it.time }
     }
 
-    /** The pages of a book in reading order, with a place for every shot in which no book was found. */
+    /** The pages of a book in reading order, with a place for every shot in which no book was found. Of a shot that gives one side only, that page alone. */
     fun pages(book: Project, records: List<ShotRecord> = records(book)): List<BookPage> {
         val by = records.associateBy { it.shot }; val dir = ProjectStore.pages(book.id)
         return book.shots.flatMapIndexed { i, shot ->
             val r = by[shot.file] ?: return@flatMapIndexed emptyList()
             if (!r.found) return@flatMapIndexed listOf(BookPage(i + 1, r, null, null))
-            r.pages.sortedBy { if (it.side == "S") 0 else if ((it.side == "R") == book.rightFirst) 0 else 1 }
+            // a shot that gives one side only (`Shot.only`): that side, or the single page it shows
+            val kept = if (shot.only.isEmpty()) r.pages else r.pages.filter { it.side == shot.only }.ifEmpty { r.pages.filter { it.side == "S" } }.ifEmpty { r.pages }
+            kept.sortedBy { if (it.side == "S") 0 else if ((it.side == "R") == book.rightFirst) 0 else 1 }
                 .map { p -> BookPage(i + 1, r, p, p.file.takeIf { it.isNotEmpty() }?.let { f -> dir?.let { File(it, f) } }, book.fix(r.shot, p.side)) }
         }
     }
 
     /** Whether a shot's record still stands: made by the way of finding the book that is in use, and from the outline that is set for it by hand, or from none. */
-    private fun current(book: Project, r: ShotRecord): Boolean = r.foundBy == Pipeline.FOUND_BY && (r.given || r.hand == (book.outline(r.shot)?.sign ?: "")) && r.given == (book.shots.firstOrNull { it.file == r.shot }?.given == true)
+    private fun current(book: Project, r: ShotRecord): Boolean {
+        val shot = book.shots.firstOrNull { it.file == r.shot }
+        return r.foundBy == Pipeline.FOUND_BY && (r.given || r.hand == (book.outline(r.shot)?.sign ?: "")) && r.given == (shot?.given == true) && (r.given || shot == null || r.only == shot.only)
+    }
 
     /** Whether a run would have anything to make: a shot without its pages, or pages made under another decision of the book. */
     fun due(book: Project): Boolean {
@@ -117,7 +122,11 @@ object Processor {
         val app = context.applicationContext
         thread(name = "pages-look") {
             val book = ProjectStore.get(id) ?: return@thread
-            if (running == null && !capturing && !due(book) && unread(book)) post { if (running == null && !capturing) start(app, id, cutOnly = true) }
+            if (running != null || capturing) return@thread
+            // pages a new build makes another way are made anew now, not behind the first retake — where the whole book then
+            // went into work, and its list of pages that read badly was empty meanwhile (白い熊, 2026-12-23)
+            if (due(book)) post { if (running == null && !capturing) start(app, id, quiet = true) }
+            else if (unread(book)) post { if (running == null && !capturing) start(app, id, cutOnly = true) }
         }
     }
 
@@ -298,12 +307,16 @@ object Processor {
         fun reading(behind: Boolean): Boolean {
             val now = ProjectStore.get(id) ?: return true
             class Due(val whole: File, val turn: Int, val tag: String)
-            val todo = pages(now).mapNotNull { pg ->
+            val todo = pages(now).mapNotNull<BookPage, Due> { pg ->
                 if (pg.out) return@mapNotNull null
                 val w = whole(id, pg) ?: return@mapNotNull null
                 val turn = pg.fix?.turn ?: 0; val tag = Texts.tag(now, pg.fix)
                 if (Texts.current(w, turn, tag)) null else Due(w, turn, tag)
             }
+                // first the pages whose last reading was bad: after a remake of the whole book the list 白い熊 was working
+                // on is back within the first minute, not when the reading reaches each of them (2026-12-23)
+                .let { all -> val bad = all.filter { runCatching { Texts.kept(it.whole)?.bad == true }.getOrDefault(false) }.toSet(); all.sortedBy { if (it in bad) 0 else 1 } }
+                .toMutableList()
             if (todo.isEmpty()) return true
             fun shots(): Boolean = ProjectStore.get(id)?.shots?.any { records[it.file]?.time != it.time } ?: true
             fun room(): Boolean = stop || again != null || (behind && !capturing) || shots()
@@ -369,7 +382,7 @@ object Processor {
                     giveWay()
                     if (stop) return
                     val t = System.currentTimeMillis()
-                    val rec = try { val p = picture(shot); try { if (shot.given) pipe.given(shot.file, shot.time, p) else pipe.first(shot.file, shot.time, p, start.framing == Framing.SINGLE, start.outline(shot.file)) } finally { p.release() } }
+                    val rec = try { val p = picture(shot); try { if (shot.given) pipe.given(shot.file, shot.time, p) else pipe.first(shot.file, shot.time, p, start.framing == Framing.SINGLE, start.outline(shot.file), shot.only) } finally { p.release() } }
                     catch (e: Throwable) { ShotRecord(shot.file, shot.time, false, error = e.toString().take(200), foundBy = Pipeline.FOUND_BY) }
                     Diag.note(context, "pages\tfirst\t${shot.file}\t${System.currentTimeMillis() - t} ms")
                     synchronized(records) { records[shot.file] = rec; save() }

@@ -63,6 +63,10 @@ import shiroikuma.sosa.sk.SkSize
 import shiroikuma.sosa.sk.SkToast
 import shiroikuma.sosa.sk.SkUi
 
+
+/** What a shot's screen is asked to open with: its outline tool, where a page sent the way there. */
+object ShotAsk { var outline = false }
+
 /**
  * One shot, whole, with the page's top up: swipe left for the next and right for the one before;
  * pinch to enlarge it up to twice its own points, drag to move it, tap twice for point by point
@@ -103,6 +107,8 @@ fun ShotScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
     var wasFull by remember { mutableStateOf(false) }
     fun begin() { wasFull = Full.on; Full.on = true; outlining = true }
     fun end() { outlining = false; Full.on = wasFull }
+    // asked for from a page: the outline opens at once
+    LaunchedEffect(shot.file) { if (ShotAsk.outline) { ShotAsk.outline = false; if (!shot.given) begin() } }
     val full = Full.on && !outlining
     var drawer by remember { mutableStateOf(false) }
     var zoomed by remember(shot.file) { mutableStateOf(false) }
@@ -241,7 +247,10 @@ internal fun Zoomable(
                             way += pan
                             if (event.changes.any { it.isConsumed }) sideways = false   // the drag is somebody else's
                             if (sideways == null && way.getDistance() > slop) sideways = kotlin.math.abs(way.x) > kotlin.math.abs(way.y)
-                            if (sideways == true) pulled += pan.x else pulled = 0f
+                            // A finger that goes sideways is the picture's own from there on: taken, it ends the hold that the
+                            // taps below wait for. Left to them, a swipe of more than the hold's time was a hold (“Add a line
+                            // here”), and the page did not turn (白い熊, 2026-12-23).
+                            if (sideways == true) { pulled += pan.x; event.changes.forEach { if (it.positionChanged()) it.consume() } } else pulled = 0f
                             pull = pulled
                         }
                     } while (event.changes.any { it.pressed })

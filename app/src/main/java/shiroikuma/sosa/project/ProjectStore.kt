@@ -117,7 +117,7 @@ object ProjectStore {
         val project = projects[id] ?: return
         val gone = project.shots.filter { it.file in files }
         if (gone.isEmpty()) return
-        update(id) { p -> p.copy(shots = p.shots.filter { it.file !in files }) }
+        update(id) { p -> p.without(files) }
         gone.forEach { shot -> original(id, shot)?.delete(); thumb(id, shot)?.delete() }
         // what was made from them goes with them
         val names = gone.map { it.file.substringBeforeLast('.') }

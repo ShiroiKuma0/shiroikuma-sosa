@@ -169,8 +169,8 @@ object Export {
      * Writes [pages] to [out] as one PDF and returns its size in bytes, or -1 where [each] — called before every page with the
      * number of pages written — said to stop. [out] is not closed.
      */
-    fun write(pages: List<Page>, out: OutputStream, title: String, author: String, producer: String, date: String, rightToLeft: Boolean, level: Level, each: (Int) -> Boolean = { true }): Long {
-        val pdf = Pdf(out, title, author, producer, date, rightToLeft)
+    fun write(pages: List<Page>, out: OutputStream, title: String, author: String, producer: String, date: String, rightToLeft: Boolean, level: Level, tags: Tags = Tags(), each: (Int) -> Boolean = { true }): Long {
+        val pdf = Pdf(out, title, author, producer, date, rightToLeft, tags)
         for ((i, page) in pages.withIndex()) {
             if (!each(i)) return -1
             val c = code(page, level)

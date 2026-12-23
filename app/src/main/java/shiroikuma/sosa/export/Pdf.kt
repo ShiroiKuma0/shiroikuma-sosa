@@ -47,7 +47,7 @@ class Words(val ax: Double, val ay: Double, val bx: Double, val by: Double, val 
  *
  * Pure Kotlin: nothing of Android, nothing of OpenCV.
  */
-class Pdf(private val out: OutputStream, private val title: String, private val author: String, private val producer: String, private val date: String, private val rightToLeft: Boolean = false) {
+class Pdf(private val out: OutputStream, private val title: String, private val author: String, private val producer: String, private val date: String, private val rightToLeft: Boolean = false, private val tags: Tags = Tags()) {
     private var at = 0L
     /** Where each object begins; the first three are kept for the catalogue, the list of pages and the description. */
     private val begins = arrayListOf(0L, 0L, 0L)
@@ -137,9 +137,11 @@ class Pdf(private val out: OutputStream, private val title: String, private val 
 
     /** Ends the file; the bytes it has in all. */
     fun close(): Long {
-        thing("/Type /Catalog /Pages 2 0 R" + if (rightToLeft) " /ViewerPreferences << /Direction /R2L >>" else "", number = 1)
+        // what the book says of itself, as a library reads it: the block of XMP, and the plain fields below
+        val about = thing("/Type /Metadata /Subtype /XML", Xmp.write(tags.copy(title = title, author = author)))
+        thing("/Type /Catalog /Pages 2 0 R /Metadata $about 0 R" + if (rightToLeft) " /ViewerPreferences << /Direction /R2L >>" else "", number = 1)
         thing("/Type /Pages /Count ${pages.size} /Kids [${pages.joinToString(" ") { "$it 0 R" }}]", number = 2)
-        thing("/Title ${text(title)}" + (if (author.isNotBlank()) " /Author ${text(author)}" else "") + " /Producer ${text(producer)} /CreationDate ($date)", number = 3)
+        thing("/Title ${text(title)}" + (if (author.isNotBlank()) " /Author ${text(author)}" else "") + (if (tags.each.isNotEmpty()) " /Keywords ${text(tags.each.joinToString(", "))}" else "") + " /Producer ${text(producer)} /CreationDate ($date)", number = 3)
         val list = at
         put("xref\n0 ${begins.size + 1}\n0000000000 65535 f \n")
         for (b in begins) put(String.format(Locale.ROOT, "%010d 00000 n \n", b))
