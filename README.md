@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.10.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.11.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -72,6 +72,15 @@ with it.
   and white.
 - **The fold keeps off the print.** A page that bulges over the gutter keeps the last letters
   of its lines, and marks in the gutter do not widen a book's pages.
+- **Print at the rim of a page stays.** A page number at the foot, the first letters of a title,
+  the last line above the fingers that hold the book, the words beside a thumb: letters that
+  stand in a row are print wherever they stand, and the page reaches out to hold them. The
+  page's edge is found on the paper, not at the fingertips.
+- **A book's pages take the size of its usual pages.** A few wide ones no longer give the whole
+  book wide margins; a page with a larger block grows by itself. “Use this size for the book”
+  on any page sets the size by hand.
+- **Pages on tinted paper keep their colour**, where a few pages of a book stand out by their
+  paper.
 - **A book's details travel in its PDF.** Title, author, tags, language, published, date and
   publisher, as Calibre keeps them: written into the exported file, read out of one taken in.
 - **The pills of a page stand where you put them.** Hold one and carry it; the others make
