@@ -404,7 +404,7 @@
     <string name="sk_role_cut_casing">Ruční ořez: lem rámečku</string>
     <string name="sk_role_cut_shade">Ruční ořez: co se odřízne</string>
     <string name="page_pane_title">Stránka %1$d / %2$d</string>
-    <string name="page_cut">Ořez</string>
+    <string name="page_cut">Oříznout stránku</string>
     <string name="page_cut_apply">Použít</string>
     <string name="page_cut_auto">Automaticky</string>
     <string name="page_cut_hint">Táhněte za hranu nebo roh rámečku; tažením uvnitř posunete celý rámeček.</string>
@@ -425,6 +425,10 @@
     <string name="book_remake">Vytvořit všechny stránky znovu</string>
     <string name="page_full">Celá obrazovka</string>
     <string name="page_full_exit">Opustit celou obrazovku</string>
+    <string name="page_base">Použít tuto velikost pro knihu</string>
+    <string name="page_base_auto">Automatická velikost</string>
+    <string name="page_base_set">Všechny textové stránky knihy se ořezávají na velikost této stránky. Stránka s větším tiskem zůstane větší.</string>
+    <string name="page_base_auto_set">Velikost stránek se znovu určuje podle obvyklé stránky knihy.</string>
     <string name="page_erase">Vymazat na papír</string>
     <string name="page_erase_hint">Táhněte přes to, co se má stát papírem. Textová stránka tam zbělá, barevná převezme okolní tón.</string>
     <string name="page_erase_back">Vrátit poslední</string>
@@ -436,8 +440,8 @@
     <string name="shots_move">Přesunout (%1$d)</string>
     <string name="shots_move_hint">Přesouvá se %1$d: klepněte na snímek, před kterým mají stát.</string>
     <string name="shots_move_end">Na konec</string>
-    <string name="shot_outline">Obrys</string>
-    <string name="shot_outline_hand">Obrys (nastaven ručně)</string>
+    <string name="shot_outline">Rohy knihy</string>
+    <string name="shot_outline_hand">Rohy knihy (nastaveny ručně)</string>
     <string name="shot_outline_hint">Přetáhněte každý roh na roh knihy a příčnou čáru na ohyb knihy.</string>
     <string name="shot_outline_one">Jako jednu stránku</string>
     <string name="shot_outline_two">Jako dvě stránky</string>

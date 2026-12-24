@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -354,6 +355,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         }
     }
     // what the page is, and what can be done to it
+    val baseSet = stringResource(R.string.page_base_set); val baseAuto = stringResource(R.string.page_base_auto_set)
     val commands: @Composable () -> Unit = {
         val shown = picture
         val marks = buildString {
@@ -381,6 +383,15 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             pill("page_cut") { SkPill(stringResource(R.string.page_cut), icon = Icons.Rounded.Crop, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
                 // a colour page made before its whole picture was kept is made again first
                 if (whole != null) { begin(0); SkToast.show(cutHint) } else { Processor.fixed(context, bookId); SkToast.show(wait) }
+            } }
+            // the size of this page for every text page of the book, and back to the size the pages say themselves (白い熊, 2026-12-24)
+            val cut = p.cut; val area = p.page
+            if (!p.colour && !page.shot.given && cut != null && area != null && area[3] > area[1]) pill("page_base") { SkPill(stringResource(R.string.page_base), icon = Icons.Rounded.AspectRatio, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
+                val high = (area[3] - area[1]).toDouble()
+                keep(); ProjectStore.base(bookId, (cut[2] - cut[0]) / high, (cut[3] - cut[1]) / high); Processor.fixed(context, bookId); SkToast.show(baseSet)
+            } }
+            if (book.base != null) pill("page_base_auto") { SkPill(stringResource(R.string.page_base_auto), icon = Icons.Rounded.AutoFixHigh, iconTint = SkUi.color(SkRole.ICON_SHARE)) {
+                keep(); ProjectStore.base(bookId, 0.0, 0.0); Processor.fixed(context, bookId); SkToast.show(baseAuto)
             } }
             pill("page_erase") { SkPill(stringResource(R.string.page_erase), icon = Icons.Rounded.Healing, iconTint = SkUi.color(SkRole.PAGE_HAND)) {
                 if (whole != null) { begin(1); SkToast.show(eraseHint) } else { Processor.fixed(context, bookId); SkToast.show(wait) }
@@ -535,4 +546,4 @@ fun ToneScales(look: Fix, text: Boolean, grey: Boolean, all: Boolean = false, on
 }
 
 /** The pills of a page, in the order they stand in before any is moved. */
-private val PAGE_PILLS = listOf("page_cut", "page_erase", "page_tones", "page_turn_left", "page_turn", "page_as_text", "page_as_grey", "page_as_colour", "page_text_review", "page_text_again", "page_language", "page_out", "page_auto", "shot_retake", "shot_outline", "shot_outline_one", "shot_outline_two", "page_retake_both")
+private val PAGE_PILLS = listOf("page_cut", "page_base", "page_base_auto", "page_erase", "page_tones", "page_turn_left", "page_turn", "page_as_text", "page_as_grey", "page_as_colour", "page_text_review", "page_text_again", "page_language", "page_out", "page_auto", "shot_retake", "shot_outline", "shot_outline_one", "shot_outline_two", "page_retake_both")

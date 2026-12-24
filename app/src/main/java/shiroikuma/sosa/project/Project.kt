@@ -120,7 +120,15 @@ data class Project(
     val quality: Int = 1,
     /** The language of the book's text: a code of `Texts.LANGUAGES`, `none` for a book that is not read, empty for what the pages say themselves. */
     val language: String = "",
+    /**
+     * The size of the book's text pages where it was taken from one of them by hand: that page's cut, across and down, as
+     * shares of its page's height; 0 for the size the pages say themselves.
+     */
+    val baseWide: Double = 0.0, val baseHigh: Double = 0.0,
 ) {
+    /** The size set by hand for the book's text pages, as [shiroikuma.sosa.process.Cut.book] takes it; null where none is set. */
+    val base: DoubleArray? get() = if (baseWide > 0 && baseHigh > 0) doubleArrayOf(baseWide, baseHigh) else null
+
     /** The outline set by hand for the shot [shot]; null where none is set, or the shot was taken again since. */
     fun outline(shot: String): shiroikuma.sosa.process.Outline? {
         val time = shots.firstOrNull { it.file == shot }?.time ?: return null
@@ -179,7 +187,9 @@ data class Project(
      */
     fun with(shot: Shot, after: String? = null): Project {
         val at = shots.indexOfFirst { it.file == shot.file }
-        if (at >= 0) return copy(shots = shots.toMutableList().also { it[at] = shot })
+        if (at >= 0) return copy(shots = shots.toMutableList().also { it[at] = shot }, fixes = fixes.flatMap { f ->
+            if (f.shot != shot.file) listOf(f) else if (f.time == shots[at].time) kind(f, shot) else emptyList()
+        })
         val behind = shots.indexOfFirst { it.file == after }
         return copy(shots = shots.toMutableList().also { if (behind >= 0) it.add(behind + 1, shot) else it.add(shot) })
     }
@@ -198,8 +208,17 @@ data class Project(
         val list = shots.toMutableList()
         list[at] = list[at].copy(only = other, mate = shot.file)
         list.add(if (first) at else at + 1, shot.copy(only = side, mate = of))
-        return copy(shots = list)
+        // found with the strip of its facing page the new page is that side, else a single page: its kind holds for either
+        val kept = fix(of, side)?.let { f -> listOf(side, "S").flatMap { kind(f, shot).map { k -> k.copy(side = it) } } }.orEmpty()
+        return copy(shots = list, fixes = fixes + kept)
     }
+
+    /**
+     * What stays of the correction [f] when its page is taken again as [shot]: the kind set by hand. A page of colour is one
+     * in every picture of it, while a cut or an erased region counts in the old one. (Page 4 of 白い熊's “Antická atletika”,
+     * orange paper set to colour, came back black and white from its retake, 2026-12-23.)
+     */
+    private fun kind(f: Fix, shot: Shot): List<Fix> = if (f.kind.isEmpty()) emptyList() else listOf(Fix(shot.file, shot.time, f.side, kind = f.kind))
 
     /** The book without the shots [files]. A shot that shared its spread with one of them (`Shot.mate`) gives both its pages again. */
     fun without(files: Set<String>): Project = copy(shots = shots.filter { it.file !in files }.map { if (it.mate in files) it.copy(only = "", mate = "") else it })
@@ -237,6 +256,7 @@ object ProjectJson {
         put("quality", project.quality)
         put("language", project.language)
         put("arrow", project.arrow)
+        if (project.base != null) { put("base_wide", project.baseWide); put("base_high", project.baseHigh) }
         put("shots", JSONArray().apply {
             project.shots.forEach { s ->
                 put(JSONObject().apply {
@@ -282,6 +302,7 @@ object ProjectJson {
             quality = o.optInt("quality", 1).coerceIn(0, 9),
             language = o.optString("language", "").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "",
             arrow = quarter(o.optInt("arrow", 0)),
+            baseWide = share(o.optDouble("base_wide", 0.0)), baseHigh = share(o.optDouble("base_high", 0.0)),
             shots = (0 until shots.length()).mapNotNull { i ->
                 val s = shots.optJSONObject(i) ?: return@mapNotNull null
                 val file = s.optString("file").takeIf { it.isNotBlank() && !it.contains('/') && !it.contains("..") } ?: return@mapNotNull null
@@ -310,6 +331,9 @@ object ProjectJson {
             outlines = shiroikuma.sosa.process.OutlineJson.decode(o.optJSONArray("outlines")),
         )
     }.getOrNull()
+
+    /** A size as a share of a page's height: from a tenth to three times of it, else none. */
+    private fun share(v: Double): Double = if (v.isFinite() && v in 0.1..3.0) v else 0.0
 
     private fun quarter(degrees: Int): Int = (((degrees / 90) % 4) + 4) % 4 * 90
 }

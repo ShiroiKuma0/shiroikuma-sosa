@@ -1,5 +1,63 @@
 # 白い熊 走査 — changelog
 
+## 0.11.1+000 — 2026-12-24
+
+### 白い熊 走査
+
+- 0.11.1+000 (not seen on the device before the build; 白い熊, 2026-12-24: “This is a big problem.”):
+  - **Print at the rim of a page is no longer cleaned away.** Page numbers at the foot, the first letters of a title, the
+    starts and ends of lines at the fold were lost on page after page of “Olympijský mýtus” and “Antická atletika”, and
+    differently from one making of the same shot to the next. Three things are behind it:
+    - **The page's edge is found on the paper, not at the fingertips.** Where a hand holds the page along its foot, the book's
+      outline ended at the fingers and the page's lower edge was laid through the last line of print. The outline is now moved
+      out to the paper's edge, and the edge follows the paper between and beside the fingers.
+    - **Letters that stand in a row are print, wherever they stand.** On the rim of the page's area and beyond it they stay,
+      and the area grows to hold them. The table, the shade of the fold, the edges of the pages underneath and the facing
+      page's letters are cleaned away as before.
+    - **Words beside a thumb stay.** A hand is taken wider than the skin, and with it went the words of the line it holds;
+      now only what touches the skin itself goes.
+  - **The fold no longer runs slanted across the print.** Where the fold lies in its own shade, the line was at times laid
+    from one page into the other: a page came out narrower and slanted, or with the facing page's edge as lines beside its
+    print (page 190 of “Olympijský mýtus”).
+  - The edges of the pages underneath, told by their shape, are taken out inside the cut as well.
+  - Books that are here already are made anew when they are opened, and their text is read again.
+  - Not solved: letters that a finger lies on are lost with the finger — the page must be taken again. A single page that is
+    taken for a spread (the last page of “Antická atletika”, photographed with the book turned) is still cut in two; its
+    corners can be set by hand.
+  - Correction to 0.11.0+000: “Lines at the foot of a page that reach the fold are no longer lost” held for two of the three
+    pages named there. On page 172 of “Antická atletika” the last line was still lost; it is whole now but for six letters
+    under a thumb.
+
+## 0.11.0+000 — 2026-12-24
+
+### 白い熊 走査
+
+- 0.11.0+000 (not seen on the device before the build; 白い熊, 2026-12-24):
+  - **The size of a book's pages comes from its usual pages, no longer from its widest.** A page with larger print becomes
+    larger by itself and changes no other. Blank, short and narrow pages keep the book's size.
+  - **“Use this size for the book”** among a page's pills cuts every text page to the size of that page, as it stands or as
+    trimmed by hand; “Automatic size” takes it back. The size belongs to the book and travels with it in a backup.
+  - **Pages on tinted paper are recognised** and made as colour pages, where a few pages of a book stand out by their paper.
+    Books that are here already are measured once when they are opened, and only such pages are made anew.
+  - The edges of the pages underneath are cleaned from blank and nearly empty pages, too.
+  - **Lines at the foot of a page that reach the fold are no longer lost.** They were taken for a blot of shade, and the cut went
+    through them (three pages of “Antická atletika”). The dash of a page's edge is no longer taken for the page number.
+
+## 0.10.2+000 — 2026-12-23
+
+### 白い熊 走査
+
+- 0.10.2+000 (not seen on the device before the build; 白い熊, 2026-12-23):
+  - **The cut leaves the same room on both sides of the print.** A page whose print was a little narrower than the
+    book's had all the spare room put on one side.
+  - **The edges of the pages underneath no longer count as print**, and are cleaned away beside it. These thin upright
+    lines had widened the pages of a whole book. A page whose print is broken, from a blurred shot, is left as it is.
+  - A few slanted pages no longer set the width of a long book.
+  - Books that are here already are cut anew when they are opened; their pages are not made again.
+  - **A kind set by hand — text, colour, grey — stays when the page is taken again.** It fell with the retake, and a page on
+    orange paper came back black and white. A cut, a turn and an erased region still fall.
+  - “Cut” is now “Trim the page”, and “Outline” is “Book's corners”.
+
 ## 0.10.1+000 — 2026-12-23
 
 ### 白い熊 走査

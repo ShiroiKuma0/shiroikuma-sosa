@@ -110,6 +110,9 @@ object ProjectStore {
 
     fun outline(id: String, shot: String, quad: DoubleArray?, fold: Double) = update(id) { it.outlined(shot, quad, fold) }
 
+    /** The size of the book's text pages taken from a page's cut ([wide], [high], shares of its page's height), or left to the pages again (0). */
+    fun base(id: String, wide: Double, high: Double) = update(id) { it.copy(baseWide = wide, baseHigh = high) }
+
     fun fix(id: String, shot: String, side: String, change: (shiroikuma.sosa.process.Fix) -> shiroikuma.sosa.process.Fix) = update(id) { it.fixed(shot, side, change) }
 
     /** Deletes the shots named [files] from a project: their records, their pictures and their small copies. */

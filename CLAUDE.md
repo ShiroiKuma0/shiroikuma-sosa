@@ -163,12 +163,70 @@ In the user-visible text a scan project is a “book” (本).
   ordinary pages 0.84 and more, pictures and covers 0.78 and less. Whether there is print enough at all is asked of the
   squares with a step, not of those that passed: shot 40 of `test5`, blurred with little print, lost its verdict otherwise.
 - **What stands apart towards the fold is print only if wide and inked enough** (0.9.0+000; `Cut.without`: `APART_GAP`
-  0.045, `APART_WIDE` 0.02, `APART_INK` 0.005), and the book's width is the largest that several pages share
-  (`largest` in `Cut.book`). Gutter marks had widened seven right pages of a book and with them every page's right margin
+  0.045, `APART_WIDE` 0.02, `APART_INK` 0.005). Gutter marks had widened seven right pages of a book and with them every page's right margin
   (kept as `.scratch/stage2/in/anticka`, its record in `.scratch/books/anticka`; the harness takes a book's arrows, order
   and sides with `BOOK=<project.json>`). Never on the outer side and never on a single page: there a narrow part is a
   column of lines that run downwards or a title — the Japanese test book lost columns on three pages, `cs` its cover's
   title. A narrower gap sets single downward columns apart at the fold too.
+- **Marks beside the print are told from it by their shape** (0.10.2+000; `Cut.lettered`, on both sides and before
+  `Cut.without`): the marks of a row that stand close together are one group, and it is print where it is as wide as a short
+  word, or where single letters are most of what stands on that side. The edges of the pages underneath — thin upright lines,
+  whole or in dashes — are neither; `Cut.text` makes what lies beside the print's box paper. Where more than 12 in 100 of the
+  ink would go (`MARKS_MOST`) nothing goes: that is broken print of a blurred shot (shot 8 of `test3`).
+- **The spare room of the book's width is shared by both sides** (`across` in `Cut.book`): a page's own edge is found now
+  nearer, now farther, so a usual block is never placed by it; only a narrower one is, and it keeps at least the usual room.
+- **The book's size is that of its usual pages, never of its widest** (0.11.0+000; 白い熊, 2026-12-24; `Cut.book`): nine pages in
+  ten fit it, and it goes no further than `ROOM` over the middle one; a larger block makes its own page larger, in that
+  direction alone (`TIGHT`). Never let a few pages set it again: that gave whole books wide margins three times.
+  “Use this size for the book” (`Project.baseWide`, `baseHigh`, shares of the page's height; `BASE=<wide>,<high>` with `RECUT`)
+  sets it by hand from any text page's cut. No switch for pages without a common size — advised against, 白い熊 agreed.
+- **Tinted paper is told by the paper itself, against the book's usual paper** (0.11.0+000; `Spread.paper`, `Spread.tinted`,
+  `PageRecord.paper`): `chroma` takes the paper's tone out first and cannot see it. Only a few pages of a book may be such
+  (many are a lamp: `test1`), and only a stronger colour counts. An older record is only measured, with the grey tones.
+  `TINTED=1` in the harness names the pages taken — over the test books exactly pages 1 to 4 of `anticka` —, `PAPER=1` prints
+  every page's paper.
+- **What hangs on a page's rim is a blot only where it is solid** (0.11.0+000; `Cut.print`, `BLOT_FULL`), or a narrow upright
+  strip: lines of print that reach the fold are half ink, and were dropped with it, so that the cut went through the foot of
+  the page. The print is looked for before the cleaning (`Pipeline.page`) — cleaned, a blot has left its specks. A book cut by an
+  older way has only the clean picture: there `known`, the print found before, keeps the specks out. A page's edge is no page
+  number (`Cut.edge`), but 1 and 11 are: a piece no higher than a digit counts as an edge only alone, with print below it.
+- **Print at a page's rim is never cleaned away** (0.11.1+000; 白い熊, 2026-12-24: “This is a big problem.”). Page numbers, the
+  first letters of titles, the ends of lines at the fold and whole last lines were lost on some twenty pages of two books, and
+  differently from one making of a shot to the next. Four parts, each needed:
+  - `Spread.held` (`HOLD` 0.015; `FOUND_BY` 6): a side of the outline that lies inside the mask's closed hull — at the fingertips
+    of a hand that holds the page — is moved out to it. With a lower limit every outline moves (0.006 moved all of them).
+  - `Flatten.edges`: the search for an edge's step reaches out to the outer envelope of the mask's rim (`Num.envelope`, `BITE`),
+    and the edge is laid through the points that no finger lies at (`finger`, skin by its colour against the page's own paper —
+    the spread's finger mask goes by how coloured a point is and misses a finger under a warm lamp), the points inside that curve
+    dropped round by round (`FINGER_EVEN`); it is taken only where it runs further out. A plain curve of the second order: a
+    finer one swung out of the page through the gaps between the fingers. Paper that runs out of the spread ends at its rim.
+  - `Cut.rim`: letters in a row (`rows`) on the rim of the page's area or beyond it stay, and the area grows to hold them
+    (`PageRecord.page` may reach past the picture). On a side only a row that runs on into the page, at head and foot one
+    that stands on paper. `Cut.clean` spares them (`spare`).
+  - `Cut.beside` (`Hands.core`): letters of a row that comes out of a hand's reach stay; only what touches the skin itself
+    goes. Where `beside` alone spares something, the print is still looked for in the picture before the cleaning — in the
+    clean one the specks inside a table's blot count as marks and widen the page (`test5`, shots 13, 14, 16).
+  Not solved: letters a finger lies on; a single page taken for a spread (shot 104 of `anticka`, the book turned).
+- **The fold's three bands must agree** (0.11.1+000; `Flatten.foldLine`, `FOLD_LEAN` 0.02): where the fold lies in its own shade
+  a band steps left as easily as right, and the line laid through such steps ran from one page into the other — a page narrower
+  and slanted (shots 65, 72 of `anticka`), or the facing page's edge as lines beside the print (shot 118 of `olymp`). Bands
+  further apart than a lean keep the line's lean and take the middle step. Which side the fold steps to is still a toss on
+  about 2 in 100 pages; it stays off the print either way.
+- **The standing check** (`.scratch/stage3/check/`, its work in `.scratch/check/`: `in/` the shots, `books/` the phone's
+  `project.json` of `olymp` and `anticka`, `inst/` the harness as built, a directory for each run). After any change to the
+  first or second pass or to the cleaning: `run.sh <install> <tag>` (every test book, 1.5 minutes), `cmp.py <tagA> <tagB>` and
+  `diff.py <tagA> <tagB> [sheet.jpg]` (records and finished pages against the run before — look at every page that changed),
+  `check.sh <install> <tag>` and `rimcheck.py <tag>` with `sheet.py` (every letter-shaped part the cleaning takes away, each to
+  be looked at: 193 in 0.11.1, table and edges but for the two cases not solved; 302 in 0.11.0), `check.sh <install> <tag> 1.5`
+  and `noise.py <tag>` (the same pages from shots with slight noise: 31 of 668 differ in 0.11.1, 30 in 0.11.0 — the fold's toss
+  and nearly empty pages). The run of the release is kept as `.scratch/check/0.11.1`. Name pages to 白い熊 by the shot's
+  number in the app — its place in `project.json` — and the printed page number, never by the file's name.
+- **A change to `Cut.book` or `Cut.text` raises `Pipeline.CUT_BY`**: a book cut by an older way is cut anew when it is opened
+  (`Processor.uncut`), without making its pages. Check one with `RECUT=<out.json> <project.json> <book's directory with work/>
+  <model>` in the harness: the third pass alone, a few seconds a book, on the `ink` and `bw` pictures pulled from the phone
+  (`TO=` names the directory of the pages). Compare the pages of every test book, not only their widths. It rewrites the `ink` pictures in `work/`: run it on a copy. Look, too, for ink on
+  and beyond the line of every cut — that is how the lost lines at the foot were found.
+- **A kind set by hand outlives a retake** (`Project.kind`, in `with` and `retaken`); everything else of a `Fix` falls.
 - **The fold keeps off the print** (0.9.0+001; `Spread.clear`, `AWAY_PRINT` 0.014; `FOUND_BY` 5): it is put into the band
   without print it lies in, or the nearest within 6 in 100 of the pages' width, and there away from the print by more
   than a page's rim (`Cut.inner`, which cleans what lies in it) — but only where the band has that room on both sides;
@@ -277,7 +335,7 @@ In the user-visible text a scan project is a “book” (本).
   screens write it; the records in `Project.pages` are written only by `Processor`, whole, after
   every shot, so a screen must never change them. After a change of a `Fix` the screen calls
   `Processor.fixed`: a new cut is a cut-only run (pass 3), a new kind makes the page again. A `Fix`
-  carries its shot's time and falls with a retake. “Left out” only keeps a page out of the export.
+  carries its shot's time and falls with a retake, but for its kind. “Left out” only keeps a page out of the export.
 - **The look of a page set by hand** (`process/Look.kt`, applied by pass 3 to the page's whole
   picture, so nothing is made again for it): a fine turn (`Fix.tilt`, tenths of a degree, set on
   the scale under “Cut”; the cut counts in the picture so turned), the weight of a text page's print

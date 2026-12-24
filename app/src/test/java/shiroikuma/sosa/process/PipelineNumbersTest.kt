@@ -21,6 +21,20 @@ class PipelineNumbersTest {
         assertTrue(Num.polyfit(x, y, 1).at(30.0) > 65.2)
     }
 
+    @Test fun theEnvelopeOfARimRunsAcrossItsBites() {
+        // a lower rim at 1000 that a finger bites into by 80 between the columns 40 and 60, and that is a little uneven elsewhere
+        val rim = IntArray(101) { if (it in 40..60) 920 else 1000 - it % 3 }
+        val xs = (0..100 step 4).toList()
+        val out = Num.envelope(xs, rim, 1)
+        for ((i, x) in xs.withIndex()) { assertTrue(out[i] >= rim[x] - 1e-9); assertTrue(out[i] <= 1000.0 + 1e-9) }
+        assertEquals(1000.0, out[xs.indexOf(48)], 2.5)
+        // an upper rim is the same upside down
+        val top = IntArray(101) { if (it in 40..60) 180 else 100 + it % 3 }
+        val up = Num.envelope(xs, top, -1)
+        for ((i, x) in xs.withIndex()) assertTrue(up[i] <= top[x] + 1e-9)
+        assertEquals(100.0, up[xs.indexOf(48)], 2.5)
+    }
+
     @Test fun percentilesAreNumPys() {
         assertEquals(2.5, Num.median(doubleArrayOf(4.0, 1.0, 3.0, 2.0)), 1e-12)
         assertEquals(3.7, Num.percentile(doubleArrayOf(1.0, 2.0, 3.0, 4.0), 90.0), 1e-12)

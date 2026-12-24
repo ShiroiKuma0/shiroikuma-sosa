@@ -114,6 +114,34 @@ class ProjectTest {
     }
 
     @Test
+    fun theSizeSetForTheBookTravelsInItsFile() {
+        val book = Project("p", "p", 0, baseWide = 0.55, baseHigh = 0.93)
+        assertEquals(listOf(0.55, 0.93), ProjectJson.decode("p", ProjectJson.encode(book))!!.base!!.toList())
+        assertEquals(null, ProjectJson.decode("p", ProjectJson.encode(book.copy(baseWide = 0.0, baseHigh = 0.0)))!!.base)
+        assertEquals(null, ProjectJson.decode("p", ProjectJson.encode(book.copy(baseWide = 99.0)))!!.base)
+    }
+
+    @Test
+    fun aKindSetByHandStaysWhenThePageIsTakenAgain() {
+        fun shot(file: String, time: Long) = Shot(file, 0, 0, time, FocusMode.CONTINUOUS)
+        val colour = shiroikuma.sosa.process.Fix.COLOUR
+        val cut = shiroikuma.sosa.process.Fix("a.jpg", 1, "S", cut = intArrayOf(1, 2, 3, 4), kind = colour, turn = 1)
+        val book = Project("p", "p", 0, shots = listOf(shot("a.jpg", 1), shot("b.jpg", 1)), fixes = listOf(cut, shiroikuma.sosa.process.Fix("b.jpg", 1, "L", kind = colour), shiroikuma.sosa.process.Fix("b.jpg", 1, "R", turn = 1)))
+        // the whole shot: its kind stays, what counted in the old picture falls — and again at the next retake
+        val again = book.with(shot("a.jpg", 2)).with(shot("a.jpg", 3))
+        assertEquals(colour, again.fix("a.jpg", "S")!!.kind)
+        assertEquals(null, again.fix("a.jpg", "S")!!.cut)
+        assertEquals(0, again.fix("a.jpg", "S")!!.turn)
+        assertEquals(colour, again.fix("b.jpg", "L")!!.kind)
+        // one page of a spread: the new shot has the kind of the page it stands in for, whichever way it is found
+        val one = book.retaken(shot("n.jpg", 5), "b.jpg", "L")
+        assertEquals(listOf(colour, colour), listOf("L", "S").map { one.fix("n.jpg", it)!!.kind })
+        assertEquals(null, book.retaken(shot("n.jpg", 5), "b.jpg", "R").fix("n.jpg", "R"))
+        // a correction that had already fallen does not come back
+        assertEquals(null, book.copy(fixes = listOf(cut.copy(time = 0))).with(shot("a.jpg", 2)).fix("a.jpg", "S"))
+    }
+
+    @Test
     fun onePageOfASpreadTakenAgainLeavesTwoShotsOfOnePageEach() {
         fun shot(file: String) = Shot(file, 0, 0, 1, FocusMode.CONTINUOUS)
         val book = Project("p", "p", 0, shots = listOf(shot("a.jpg"), shot("b.jpg"), shot("c.jpg")))

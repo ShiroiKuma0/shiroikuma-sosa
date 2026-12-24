@@ -63,8 +63,8 @@ class Segmenter(onnx: ByteArray) {
 }
 
 /** One page's place in the flattened spread: [side] is L, R or S (a single page). */
-/** [colour] is the share of the page that is coloured, [within] the part of it that lies in the page and does not hang on its rim, [tones] the share that is a picture in grey ([Tones]). */
-class PageArea(val side: Char, val rect: IntArray, val colour: Double, val within: Double = -1.0, val tones: Double = -1.0)
+/** [colour] is the share of the page that is coloured, [within] the part of it that lies in the page and does not hang on its rim, [tones] the share that is a picture in grey ([Tones]), [paper] the colour of its paper ([Spread.paper]). */
+class PageArea(val side: Char, val rect: IntArray, val colour: Double, val within: Double = -1.0, val tones: Double = -1.0, val paper: IntArray? = null)
 
 /**
  * What the first pass finds in a shot: the book's outline in the upright picture, the fold, the pages — and the finger mask
@@ -155,7 +155,7 @@ object Spread {
                         val middle = Mat(); Imgproc.resize(more.submat(Rect(a, a, 256 - 2 * a, 256 - 2 * a)), middle, Size(256.0, 256.0), 0.0, 0.0, Imgproc.INTER_NEAREST)
                         mask.release()
                         val filled = closed(middle)?.let { c -> c.first.release(); middle.release(); c.second } ?: middle
-                        return filled to better
+                        return filled to held(more, better, picture)
                     }
                 } finally { more.release() }
             }
@@ -171,13 +171,68 @@ object Spread {
                         val middle = Mat(); Imgproc.resize(more.submat(Rect(a, a, 256 - 2 * a, 256 - 2 * a)), middle, Size(256.0, 256.0), 0.0, 0.0, Imgproc.INTER_NEAREST)
                         mask.release()
                         val filled = closed(middle)?.let { c -> c.first.release(); middle.release(); c.second } ?: middle
-                        return filled to quad
+                        return filled to held(more, quad, picture)
                     }
                 } finally { more.release() }
             }
             val filled = closed(mask)?.let { c -> c.first.release(); mask.release(); c.second } ?: mask
-            return filled to quad
+            return filled to held(wide, quad, picture)
         } finally { wide.release() }
+    }
+
+    /** A side of the outline is moved out only where the paper lies this far beyond it, as a share of the outline's diagonal ([held]):
+     *  the mask's closed outline lies 0.4 to 1 in 100 beyond every side of a good outline, and at most 1.2 on a side that no finger holds. */
+    private const val HOLD = 0.015
+
+    /**
+     * The outline [quad] with every side moved out as far as paper lies beyond it along half the side's length. The network
+     * leaves fingers out of its mask, and a side that fingers hold then runs through their tips, short of the paper's edge.
+     * The flat spread is laid by the outline: it ended short of that edge too, the page's own edge was then read from its last
+     * line of print, and that line, or the page number, was cleaned away with the rim (白い熊's books of 2026-12-23). The paper
+     * between the fingers reaches the real edge, and the mask's closed outline bridges the fingers: where that covers half of a
+     * side, there is paper. A side nothing lies beyond stays where it is.
+     */
+    fun held(wide: Mat, quad: DoubleArray, picture: Mat): DoubleArray = bag { b ->
+        val c = closed(wide, always = true) ?: return@bag quad
+        val hull = b.own(c.first); c.second.release()
+        val r = Segmenter.ROOM; val w = picture.cols() * (1 + 2 * r); val h = picture.rows() * (1 + 2 * r)
+        val mw = hull.cols(); val mh = hull.rows(); val m = ByteArray(mw * mh); hull.get(0, 0, m)
+        fun paper(x: Double, y: Double): Boolean {
+            if (x < 0 || y < 0 || x >= picture.cols() || y >= picture.rows()) return false
+            val mx = Math.round((x + picture.cols() * r) / w * mw).toInt(); val my = Math.round((y + picture.rows() * r) / h * mh).toInt()     // a point of the mask stands for what lies around it, as the outline's own corners do
+            return mx in 0 until mw && my in 0 until mh && m[my * mw + mx].toInt() != 0
+        }
+        val cx = (0 until 4).sumOf { quad[2 * it] } / 4; val cy = (0 until 4).sumOf { quad[2 * it + 1] } / 4
+        val diag = max(hypot(quad[4] - quad[0], quad[5] - quad[1]), hypot(quad[6] - quad[2], quad[7] - quad[3]))
+        val step = diag * 0.002
+        var moved = false
+        // every side as a point on it and its direction, moved out
+        val sides = Array(4) { i ->
+            val n = (i + 1) % 4
+            val ax = quad[2 * i]; val ay = quad[2 * i + 1]; val dx = quad[2 * n] - ax; val dy = quad[2 * n + 1] - ay
+            val len = max(1e-9, hypot(dx, dy)); var nx = dy / len; var ny = -dx / len
+            if ((ax + dx / 2 - cx) * nx + (ay + dy / 2 - cy) * ny < 0) { nx = -nx; ny = -ny }
+            var t = 0.0
+            while (t + step <= 0.12 * diag) {
+                var on = 0
+                for (k in 0..40) { val s = 0.08 + 0.84 * k / 40; if (paper(ax + s * dx + (t + step) * nx, ay + s * dy + (t + step) * ny)) on++ }
+                if (on * 2 < 41) break
+                t += step
+            }
+            if (t < HOLD * diag) t = 0.0 else moved = true
+            doubleArrayOf(ax + t * nx, ay + t * ny, dx, dy)
+        }
+        if (!moved) return@bag quad
+        // a corner is where the side before it meets its own
+        DoubleArray(8).also { out ->
+            for (i in 0 until 4) {
+                val p = sides[(i + 3) % 4]; val q = sides[i]
+                val det = p[2] * q[3] - p[3] * q[2]
+                if (abs(det) < 1e-9) return@bag quad
+                val s = ((q[0] - p[0]) * q[3] - (q[1] - p[1]) * q[2]) / det
+                out[2 * i] = Math.rint(p[0] + s * p[2]); out[2 * i + 1] = Math.rint(p[1] + s * p[3])
+            }
+        }
     }
 
     /** A mask that stays further than this from a corner of its outline, as a share of the outline's diagonal, has lost that corner. */
@@ -532,7 +587,7 @@ object Spread {
             try { PageArea(if (one && strip >= 0) only[0] else if (one) 'S' else "LR"[i], r, Core.mean(part).`val`[0] / 255.0, within(part)) } finally { part.release() }
         }
         val hands = try { fingers(f, col) } finally { col.release() }
-        val toned = try { pages.map { PageArea(it.side, it.rect, it.colour, it.within, Tones.share(f, it.rect, hands)) } } catch (e: Throwable) { hands.release(); throw e }
+        val toned = try { pages.map { PageArea(it.side, it.rect, it.colour, it.within, Tones.share(f, it.rect, hands), paper(f, it.rect)) } } catch (e: Throwable) { hands.release(); throw e }
         return SpreadInfo(quad, f.w, f.h, if (strip >= 0) strip else gx, toned, hands)
     }
 
@@ -565,6 +620,40 @@ object Spread {
         var sum = 0L
         for (i in part.indices) if (counts[part[i]]) sum += full[i].toInt() and 255
         sum / 255.0 / (w.toLong() * h)
+    }
+
+    /** The colour of a page's paper: the middle lightness and the middle two colours (red, yellow; 0 for none) of the brighter points in the middle of the page. */
+    fun paper(f: Flat, rect: IntArray): IntArray = bag { b ->
+        val w = rect[2] - rect[0]; val h = rect[3] - rect[1]
+        if (w < 50 || h < 50) return@bag IntArray(3)
+        val part = b.own(f.image.submat(Rect(rect[0] + w / 5, rect[1] + h / 5, 3 * w / 5, 3 * h / 5)))
+        val small = b.mat(); Imgproc.resize(part, small, Size(120.0, 160.0), 0.0, 0.0, Imgproc.INTER_AREA); Imgproc.cvtColor(small, small, Imgproc.COLOR_BGR2Lab)
+        val px = ByteArray(120 * 160 * 3); small.get(0, 0, px)
+        val order = (0 until 120 * 160).sortedByDescending { px[3 * it].toInt() and 255 }.take(120 * 160 * 4 / 10)
+        fun middle(c: Int): Int = order.map { px[3 * it + c].toInt() and 255 }.sorted()[order.size / 2]
+        intArrayOf(middle(0), middle(1) - 128, middle(2) - 128)
+    }
+
+    /** How far a page's paper stands from the usual paper of its book, and how much stronger its colour is, to be tinted paper ([tinted]). */
+    private const val TINT_AWAY = 12.0
+    private const val TINT_MORE = 6.0
+
+    /**
+     * Which pages are printed on tinted paper: their paper's colour stands apart from that of the book's usual page and is
+     * stronger. The colour measure of the pages takes the paper's own tone out first, so orange paper with black print is
+     * plain print to it (pages 1 to 4 of 白い熊's “Antická atletika”, 2026-12-23: 15 to 27 away from the book's paper, its other
+     * pages at most 6, those of all test books at most 10). Only where such pages are few: many of them are a lamp that was
+     * on for a part of the book, as in the first test book. [colour] says which pages are colour pages anyway; [papers] is
+     * null, or without lightness, for a page that was not measured or is to stay as it is.
+     */
+    fun tinted(papers: List<IntArray?>, colour: List<Boolean>): List<Boolean> {
+        val none = papers.map { false }
+        val known = papers.filterNotNull().filter { it.size == 3 && it[0] > 0 }
+        if (known.size < 24) return none
+        val a = Num.median(known.map { it[1].toDouble() }.toDoubleArray()); val y = Num.median(known.map { it[2].toDouble() }.toDoubleArray())
+        val usual = kotlin.math.hypot(a, y)
+        val out = papers.mapIndexed { i, p -> !colour[i] && p != null && p.size == 3 && p[0] > 0 && kotlin.math.hypot(p[1] - a, p[2] - y) >= TINT_AWAY && kotlin.math.hypot(p[1].toDouble(), p[2].toDouble()) >= usual + TINT_MORE }
+        return if (out.count { it } > max(4.0, 0.08 * known.size)) none else out
     }
 
     /**

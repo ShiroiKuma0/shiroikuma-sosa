@@ -409,11 +409,11 @@
     <string name="sk_role_cut_casing">Cut by hand: edging of the frame</string>
     <string name="sk_role_cut_shade">Cut by hand: what is cut away</string>
     <string name="page_pane_title">Page %1$d / %2$d</string>
-    <string name="page_cut">Cut</string>
+    <string name="page_cut">Trim the page</string>
     <string name="page_cut_apply">Apply</string>
     <string name="page_cut_auto">Automatic</string>
     <string name="page_cut_hint">Drag an edge or a corner of the frame; its inside moves the whole frame.</string>
-    <string name="page_cut_wait">This page is being made again first; then it can be cut by hand.</string>
+    <string name="page_cut_wait">This page is being made again first; then it can be trimmed by hand.</string>
     <string name="page_as_colour">As a colour page</string>
     <string name="page_as_text">As a text page</string>
     <string name="page_leave_out">Leave out</string>
@@ -430,6 +430,10 @@
     <string name="book_remake">Make all pages again</string>
     <string name="page_full">Full screen</string>
     <string name="page_full_exit">Leave full screen</string>
+    <string name="page_base">Use this size for the book</string>
+    <string name="page_base_auto">Automatic size</string>
+    <string name="page_base_set">Every text page of the book is being cut to the size of this one. A page with larger print stays larger.</string>
+    <string name="page_base_auto_set">The size of the pages is being taken from the book\'s usual page again.</string>
     <string name="page_erase">Erase to paper</string>
     <string name="page_erase_hint">Drag over what is to become paper. A text page turns white there, a colour page takes the tone around it.</string>
     <string name="page_erase_back">Take the last back</string>
@@ -441,8 +445,8 @@
     <string name="shots_move">Move (%1$d)</string>
     <string name="shots_move_hint">Moving %1$d: tap the shot they are to stand before.</string>
     <string name="shots_move_end">To the end</string>
-    <string name="shot_outline">Outline</string>
-    <string name="shot_outline_hand">Outline (set by hand)</string>
+    <string name="shot_outline">Book\'s corners</string>
+    <string name="shot_outline_hand">Book\'s corners (set by hand)</string>
     <string name="shot_outline_hint">Drag each corner onto a corner of the book, and the line across onto the fold.</string>
     <string name="shot_outline_one">As one page</string>
     <string name="shot_outline_two">As two pages</string>

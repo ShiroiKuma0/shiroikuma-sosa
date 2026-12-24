@@ -105,8 +105,8 @@ object Processor {
         return r.foundBy == Pipeline.FOUND_BY && (r.given || r.hand == (book.outline(r.shot)?.sign ?: "")) && r.given == (shot?.given == true) && (r.given || shot == null || r.only == shot.only)
     }
 
-    /** Whether a record was made before the grey tones of its pages were measured: they are measured by themselves, and only a page that holds a picture is made anew. */
-    private fun untold(r: ShotRecord): Boolean = r.found && !r.given && r.pages.any { it.tones < 0 }
+    /** Whether a record was made before the grey tones or the paper of its pages were measured: they are measured by themselves, and only a page that holds a picture is made anew. */
+    private fun untold(r: ShotRecord): Boolean = r.found && !r.given && r.pages.any { it.tones < 0 || it.paper == null }
 
     /**
      * An older record with the grey tones of its pages measured. A page of print on which something was done by hand that lies
@@ -117,7 +117,7 @@ object Processor {
         return r.copy(pages = r.pages.mapIndexed { i, p ->
             val fix = fixes[shiroikuma.sosa.process.Fix.key(r.shot, p.side)]?.takeIf { it.time == r.time }
             val held = p.done && !p.colour && ((fix != null && fix.kind.isEmpty() && (fix.cut != null || fix.whole || fix.erase.isNotEmpty() || fix.tilt != 0 || fix.dark != 0)) || (texts != null && File(texts, "${r.name}_${p.side}.json").isFile))
-            p.copy(tones = if (held) 0.0 else measured?.pages?.getOrNull(i)?.tones?.coerceAtLeast(0.0) ?: 0.0)
+            p.copy(tones = if (held) 0.0 else measured?.pages?.getOrNull(i)?.tones?.coerceAtLeast(0.0) ?: 0.0, paper = if (held) IntArray(3) else measured?.pages?.getOrNull(i)?.paper ?: IntArray(3))
         })
     }
 
@@ -131,6 +131,9 @@ object Processor {
         return found.withIndex().any { (i, r) -> r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
     }
 
+    /** Whether the book's text pages were cut by an older way of cutting. */
+    fun uncut(book: Project): Boolean = records(book).any { r -> r.found && !r.given && r.cutBy != Pipeline.CUT_BY && r.pages.any { it.done && !it.colour } }
+
     /** Whether a page of the book has its text still to be read — after a new build that reads another way, or a reading that was interrupted. */
     fun unread(book: Project): Boolean = pages(book).any { pg -> !pg.out && whole(book.id, pg)?.let { w -> !Texts.current(w, pg.fix?.turn ?: 0, Texts.tag(book, pg.fix)) } == true }
 
@@ -143,7 +146,8 @@ object Processor {
             // pages a new build makes another way are made anew now, not behind the first retake — where the whole book then
             // went into work, and its list of pages that read badly was empty meanwhile (白い熊, 2026-12-23)
             if (due(book)) post { if (running == null && !capturing) start(app, id, quiet = true) }
-            else if (unread(book)) post { if (running == null && !capturing) start(app, id, cutOnly = true) }
+            // a book cut by an older way is only cut anew: its pages are there
+            else if (uncut(book) || unread(book)) post { if (running == null && !capturing) start(app, id, cutOnly = true) }
         }
     }
 
@@ -470,7 +474,7 @@ object Processor {
         book = ProjectStore.get(id) ?: return
         // the blurred shots, as the review marks them: their pages do not count for the book's size
         val blurred = book.shots.filter { book.blurred(it, shiroikuma.sosa.sk.SkUi.size(shiroikuma.sosa.sk.SkSize.BLUR_SHARE), edgePercent = shiroikuma.sosa.sk.SkUi.size(shiroikuma.sosa.sk.SkSize.BLUR_EDGE)) }.map { it.file }.toSet()
-        pipe.third(ordered(), book.pageNumbers, fixes(book), blurred).forEach { records[it.shot] = it }
+        pipe.third(ordered(), book.pageNumbers, fixes(book), blurred, book.base).forEach { records[it.shot] = it }
         save()
         // a page no record names any more — of a shot taken again, or found differently — is cleared away
         val named = ordered().flatMap { r -> r.pages.map { it.file } }.toSet()

@@ -42,7 +42,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         try {
             Breath.take()
             val info = Spread.analyse(flat, quad, single, by?.fold, only)
-            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", only = only, pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within, tones = it.tones) })
+            val rec = ShotRecord(shot, time, true, quad, info.width, info.height, info.fold, foundBy = FOUND_BY, hand = by?.sign ?: "", only = only, pages = info.pages.map { PageRecord(it.side.toString(), it.rect, it.colour, within = it.within, tones = it.tones, paper = it.paper) })
             write(mask(rec.name), mask)
             // the finger mask goes with it: the second pass reads it instead of measuring the spread's colour a second time
             info.fingers?.let { try { write(fingers(rec.name), it) } finally { it.release() } }
@@ -51,7 +51,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
     }
 
     /**
-     * The measure of the grey tones alone ([Tones]), for a record made before it was taken: the spread is laid flat from the
+     * The measures of the grey tones ([Tones]) and of the paper ([Spread.paper]) alone, for a record made before they were taken: the spread is laid flat from the
      * mask and the outline that are there, and nothing else of the record changes. Null where the mask is gone.
      */
     fun tones(rec: ShotRecord, picture: Mat): ShotRecord? = bag { b ->
@@ -62,7 +62,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         try {
             Breath.take()
             val fingers = b.own(fingerMask(rec.name, flat) ?: run { val chroma = b.own(Spread.chroma(flat)); Breath.take(); Spread.fingers(flat, chroma) })
-            rec.copy(pages = rec.pages.map { it.copy(tones = Tones.share(flat, it.rect, fingers)) })
+            rec.copy(pages = rec.pages.map { it.copy(tones = Tones.share(flat, it.rect, fingers), paper = Spread.paper(flat, it.rect)) })
         } finally { flat.release() }
     }
 
@@ -157,34 +157,55 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
                 check(bw.size() == level.image.size() && bw.channels() == 1) { "the filter changed the picture's shape" }
                 Steps.mark("filter")
                 Breath.take()
-                val found = Cut.hands(level.image, level.fingers, level.page); val hands = b.own(found.mask); val shade = b.own(found.shade); val inner = Cut.inner(level.page)
+                val found = Cut.hands(level.image, level.fingers, level.page); val hands = b.own(found.mask); val shade = b.own(found.shade); b.own(found.core); val inner = Cut.inner(level.page)
                 val dark = b.mat(); Imgproc.threshold(bw, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV)
                 val free = b.mat(); Core.bitwise_not(hands, free); Core.bitwise_and(dark, free, dark)
                 Steps.mark("hands")
-                Cut.clean(bw, hands, inner, shade)
+                // print on the rim of the page's area, or beyond it, stays, and the area grows to hold it
+                val rim = Cut.rim(bw, level.image, hands, level.page); val page = rim?.page ?: level.page
+                // and so does print beside a hand
+                val beside = Cut.beside(bw, found, level.page)?.let { b.own(it) }
+                val spare = rim?.print?.let { b.own(it) }?.also { if (beside != null) Core.bitwise_or(it, beside, it) } ?: beside
+                Steps.mark("rim")
+                Breath.take()
+                Cut.clean(bw, hands, inner, shade, spare)
                 // in the shade the print is what the cleaning left of it: the blot of a shadow and its specks are no print
                 val gone = b.mat(); Core.compare(bw, Scalar(127.0), gone, Core.CMP_GT); Core.bitwise_and(gone, shade, gone); dark.setTo(Scalar(0.0), gone)
+                // and in an area that grew, all of it: beyond the rim it was cleaned by, only the clean picture says what is print
+                if (rim != null) Imgproc.threshold(bw, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV)
+                else if (beside != null) Core.bitwise_or(dark, beside, dark)      // print beside a hand, which went with the hand above
                 Steps.mark("clean")
                 Breath.take()
-                val print = Cut.print(dark, inner, side, level.page[3] - level.page[1])
+                val print = Cut.print(dark, Cut.inner(page), side, page[3] - page[1])
                 Steps.mark("print")
                 Breath.take()
                 write(clean(rec.name, p.side), bw)
-                val im = b.own(Mat(print.inkH, print.inkW, org.opencv.core.CvType.CV_8U)); im.put(0, 0, print.ink); Core.multiply(im, Scalar(255.0), im)
-                write(ink(rec.name, p.side), im)
+                keep(rec.name, p.side, print)
                 Steps.mark("write")
                 File(pages, "${rec.name}_${p.side}.jpg").delete(); whole(rec.name, p.side).delete()
-                p.copy(done = true, page = level.page, box = print.box, scale = print.scale, trim = print.trim, topKind = print.top.kind, topRow = print.top.row,
-                    bottomKind = print.bottom.kind, bottomRow = print.bottom.row, file = "", cut = null, own = null, kept = null, how = "", leftOut = false, grey = false)
+                p.copy(done = true, page = page, file = "", cut = null, own = null, kept = null, how = "", leftOut = false, grey = false).of(print)
             }
         } finally { level.release() }
     }
+
+    /** The print of a text page found anew in its clean picture [bw], with the help of what an older way had found ([known]). */
+    private fun print(bw: Mat, page: IntArray, side: Char, known: Mat): Print {
+        val dark = Mat()
+        try { Imgproc.threshold(bw, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV); return Cut.print(dark, Cut.inner(page), side, page[3] - page[1], known) } finally { dark.release() }
+    }
+
+    private fun keep(name: String, side: String, print: Print) {
+        val im = Mat(print.inkH, print.inkW, org.opencv.core.CvType.CV_8U)
+        try { im.put(0, 0, print.ink); Core.multiply(im, Scalar(255.0), im); write(ink(name, side), im) } finally { im.release() }
+    }
+
+    private fun PageRecord.of(print: Print): PageRecord = copy(box = print.box, scale = print.scale, trim = print.trim, topKind = print.top.kind, topRow = print.top.row, bottomKind = print.bottom.kind, bottomRow = print.bottom.row)
 
     /**
      * Pass 3: the cut of every text page of the book, with or without page numbers and running heads, and of every page a
      * correction by hand says something else for ([fixes], by [Fix.key]). Only what changed is written again.
      */
-    fun third(records: List<ShotRecord>, numbers: Boolean, fixes: Map<String, Fix> = emptyMap(), blurred: Set<String> = emptySet()): List<ShotRecord> {
+    fun third(records: List<ShotRecord>, numbers: Boolean, fixes: Map<String, Fix> = emptyMap(), blurred: Set<String> = emptySet(), base: DoubleArray? = null): List<ShotRecord> {
         fun fix(r: ShotRecord, p: PageRecord) = fixes[Fix.key(r.shot, p.side)]?.takeIf { it.time == r.time }
         // the page itself, a little inside its edges
         fun inside(page: IntArray): IntArray { val d = ((page[2] - page[0]) * .012).toInt(); return intArrayOf(page[0] + d, page[1] + d, page[2] - d, page[3] - d) }
@@ -194,16 +215,22 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         }
         class At(val shot: Int, val page: Int, val rec: ShotRecord, val p: PageRecord, val text: Cut.TextPage)
         val all = ArrayList<At>()
-        for ((si, r) in records.withIndex()) for ((pi, p) in r.pages.withIndex()) {
-            if (!r.found || r.given || !p.done || p.colour || p.error.isNotEmpty() || p.page == null) continue
+        for ((si, r) in records.withIndex()) for ((pi, was) in r.pages.withIndex()) {
+            if (!r.found || r.given || !was.done || was.colour || was.error.isNotEmpty() || was.page == null) continue
+            // a book cut by an older way has its print found anew as well, in the clean pictures of its pages
+            val p = if (r.cutBy == CUT_BY) was else {
+                val bw = Imgcodecs.imread(clean(r.name, was.side).absolutePath, Imgcodecs.IMREAD_GRAYSCALE)
+                val known = Imgcodecs.imread(ink(r.name, was.side).absolutePath, Imgcodecs.IMREAD_GRAYSCALE)
+                try { if (bw.empty() || known.empty()) was else { val print = print(bw, was.page, was.side[0], known); keep(r.name, was.side, print); was.of(print) } } finally { bw.release(); known.release() }
+            }
             val m = Imgcodecs.imread(ink(r.name, p.side).absolutePath, Imgcodecs.IMREAD_GRAYSCALE)
             if (m.empty()) continue
             val bytes = ByteArray(m.rows() * m.cols()); m.get(0, 0, bytes)
             val print = Print(p.box, ByteArray(bytes.size) { if (bytes[it].toInt() != 0) 1 else 0 }, m.cols(), m.rows(), p.scale, End(p.topKind, p.topRow), End(p.bottomKind, p.bottomRow), p.trim)
             m.release()
-            all.add(At(si, pi, r, p, Cut.TextPage(p.side[0], p.page, print, r.shot in blurred)))
+            all.add(At(si, pi, r, p, Cut.TextPage(p.side[0], was.page, print, r.shot in blurred)))
         }
-        val cuts = Cut.book(all.map { it.text }, numbers)
+        val cuts = Cut.book(all.map { it.text }, numbers, base)
         val next = records.map { it.pages.toMutableList() }
         for ((i, at) in all.withIndex()) {
             val page = at.p.page!!
@@ -215,7 +242,7 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
             }
             val file = "${at.rec.name}_${at.p.side}.png"
             val hand = by?.hand ?: ""
-            val same = at.p.file == file && at.p.cut.contentEquals(c.cut) && at.p.leftOut == c.leftOut && at.p.kept.contentEquals(c.box) && at.p.hand == hand && File(pages, file).isFile
+            val same = at.rec.cutBy == CUT_BY && at.p.file == file && at.p.cut.contentEquals(c.cut) && at.p.leftOut == c.leftOut && at.p.kept.contentEquals(c.box) && at.p.hand == hand && File(pages, file).isFile
             next[at.shot][at.page] = try {
                 if (!same) {
                     val clean = Imgcodecs.imread(clean(at.rec.name, at.p.side).absolutePath, Imgcodecs.IMREAD_GRAYSCALE)
@@ -283,13 +310,18 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
                 p.copy(cut = want, how = how, hand = hand, grey = grey)
             } catch (e: Throwable) { p.copy(error = e.toString().take(200)) }
         }
-        return records.mapIndexed { i, r -> r.copy(pages = next[i]) }
+        return records.mapIndexed { i, r -> r.copy(pages = next[i], cutBy = CUT_BY) }
     }
 
     companion object {
         /** The way the book is found in a shot. 2: the network sees the picture with room around it, and a mask that lost parts is closed.
-         *  3: an outline far from a rectangle is looked for again with the paper the network left out. */
-        const val FOUND_BY = 5
+         *  3: an outline far from a rectangle is looked for again with the paper the network left out. 6: a side of the outline that
+         *  lies inside the paper — at the fingertips of a hand that holds the page — is moved out to the paper's edge ([Spread.held]). */
+        const val FOUND_BY = 6
+
+        /** The way the text pages of a book are cut (`Cut.book`, `Cut.text`): raised with a change to it, so that the books there are get cut anew.
+         *  3: the edges of the pages underneath, told by their shape, become paper inside the cut too ([Cut.marks]). */
+        const val CUT_BY = 3
 
         /** The picture of a shot as it was stored, turned by [turn] degrees clockwise so that the top of the page is up. Null when it cannot be read. */
         fun upright(file: File, turn: Int): Mat? {
@@ -312,12 +344,13 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
             // a page that came as it is says itself what it is, and has no say in what the book is
             val own = records.filter { !it.given }.flatMap { it.pages }
             val kinds = Spread.kinds(own.map { it.share }, own.map { it.within })
+            val tinted = Spread.tinted(own.map { it.paper }, kinds)
             var at = 0
             val per = records.map { r -> r.pages.map { p ->
-                val auto = if (r.given) p.share >= 0 else kinds[at++] || p.tones > Tones.PICTURE
+                val auto = if (r.given) p.share >= 0 else { val i = at++; kinds[i] || tinted[i] || p.tones > Tones.PICTURE }
                 when (fixes[Fix.key(r.shot, p.side)]?.takeIf { it.time == r.time }?.kind) { Fix.TEXT -> false; Fix.COLOUR, Fix.GREY -> true; else -> auto }
             } }
-            // the grey pages do not count: they do not make a book of print a book of colour pages
+            // the grey pages and those of tinted paper do not count: they do not make a book of print a book of colour pages
             return per to (kinds.count { it } > 0.5 * kinds.size)
         }
 
@@ -325,7 +358,8 @@ class Pipeline(private val segmenter: Segmenter, private val work: File, private
         fun greys(records: List<ShotRecord>): Set<String> {
             val own = records.filter { it.found && !it.given }.flatMap { r -> r.pages.map { r.shot to it } }
             val kinds = Spread.kinds(own.map { it.second.share }, own.map { it.second.within })
-            return own.filterIndexed { i, (_, p) -> !kinds[i] && p.tones > Tones.PICTURE }.map { (shot, p) -> Fix.key(shot, p.side) }.toSet()
+            val tinted = Spread.tinted(own.map { it.second.paper }, kinds)
+            return own.filterIndexed { i, (_, p) -> !kinds[i] && !tinted[i] && p.tones > Tones.PICTURE }.map { (shot, p) -> Fix.key(shot, p.side) }.toSet()
         }
     }
 }

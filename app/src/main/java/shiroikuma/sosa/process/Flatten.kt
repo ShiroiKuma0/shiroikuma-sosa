@@ -170,6 +170,18 @@ object Flatten {
 
     private class Edges(val top: Poly, val bottom: Poly, val outer: Poly)
 
+    /** The mask's rim is bitten where it lies further inside its own outer envelope than this share of the spread's height. */
+    private const val BITE = 0.01
+
+    /** How far outside the step found for a page's edge a finger is looked for, and how far the edge without the fingers must run out beyond the other to be taken; a share of the spread's height. */
+    private const val FINGER_OFF = 0.004
+    /** How uneven the edge between the fingers may be, and how far it lies from the edge through all points at most; shares of the spread's height. */
+    private const val FINGER_EVEN = 0.006
+    private const val FINGER_FAR = 0.08
+    /** Skin is redder than the page's paper by this (red less green, of 255), and no darker than that. */
+    private const val SKIN_RED = 18
+    private const val SKIN_DARK = 60
+
     /** How strongly the picture steps from left to right, over the columns [c0, c1). */
     private fun steps(f: Flat, c0: Int, c1: Int): Plane = bag { b ->
         // as [plane] makes it — the step between the third column to either side, then the mean over nine rows — but by OpenCV: it is millions of points
@@ -192,6 +204,20 @@ object Flatten {
      */
     private fun edges(f: Flat, side: Char, rect: IntArray, fold: Poly?, colour: Boolean): Edges {
         val w = f.w; val h = f.h; val g = f.soft
+        // Skin by its colour against the page's own paper: redder, and dimmer, but not as dark as a table. (The spread's finger
+        // mask goes by how coloured a point is, and under a warm lamp a finger on cream paper is not.)
+        val bgr = ByteArray(15)
+        fun tint(x: Int, y: Int): IntArray {
+            f.image.get(y.coerceIn(0, h - 1), (x - 2).coerceIn(0, max(0, w - 5)), bgr)
+            var g0 = 0; var r0 = 0; for (k in 0 until 5) { g0 += bgr[3 * k + 1].toInt() and 255; r0 += bgr[3 * k + 2].toInt() and 255 }
+            return intArrayOf((r0 - g0) / 5, g0 / 5)
+        }
+        val paper: IntArray by lazy {
+            val red = ArrayList<Double>(); val light = ArrayList<Double>()
+            for (i in 3..12) for (j in 3..12) { val t = tint(rect[0] + (rect[2] - rect[0]) * j / 15, rect[1] + (rect[3] - rect[1]) * i / 15); red.add(t[0].toDouble()); light.add(t[1].toDouble()) }
+            intArrayOf(Num.median(red.toDoubleArray()).toInt(), Num.percentile(light.toDoubleArray(), 75.0).toInt())
+        }
+        fun finger(x: Int, y: Double): Boolean { val t = tint(x, y.toInt()); return t[0] > paper[0] + SKIN_RED && t[1] > SKIN_DARK && t[1] < paper[1] }
         val y0 = rect[1]; val y1 = rect[3]; val inner = (if (side == 'L') rect[2] else rect[0]).toDouble()
         val ys = Num.range(y0 + ((y1 - y0) * .1).toInt(), y1 - ((y1 - y0) * .1).toInt(), 4)
         val out0 = if (side == 'L') f.shape.left else f.shape.right
@@ -215,17 +241,25 @@ object Flatten {
             val rr = (h * 0.03).toInt()
             val xs = Num.range(xa + ((xb - xa) * .06).toInt(), xb - ((xb - xa) * .06).toInt(), 4).filter { it in 0 until w }
             val tops = DoubleArray(xs.size); val bots = DoubleArray(xs.size)
+            val sh = f.shape
+            // Where a finger holds the page the mask's rim lies well inside the paper's edge — the network leaves the finger out,
+            // and often the paper between two fingers with it —, further than the step is looked for around it. The rim's outer
+            // envelope, drawn across such bites, says how far out the edge may lie there.
+            val topOut = Num.envelope(xs, top0, -1); val botOut = Num.envelope(xs, bot0, 1)
             for ((i, x) in xs.withIndex()) {    // the first clear step from outside, not the strongest: a coloured band on the page steps more than its edge
-                var a = max(3, top0[x] - rr); var b = min(h - 4, top0[x] + rr)
+                var a = max(3, min(top0[x], if (top0[x] - topOut[i] > BITE * h) topOut[i].toInt() else top0[x]) - rr); var b = min(h - 4, top0[x] + rr)
                 tops[i] = top0[x].toDouble()
+                // paper that runs out of the spread has no edge in it: the spread's own rim is its edge there, never the print nearest to it
+                if (sh.colCount[x] > 0 && sh.top[x] <= 2) tops[i] = 0.0 else
                 if (b > a) {
                     var top = Int.MIN_VALUE; for (y in a until b) top = max(top, gy(y, x))
                     val limit = 0.5 * max(top, 4); var at = a
                     for (y in a until b) if (gy(y, x) > limit) { at = y; break }
                     tops[i] = at.toDouble()
                 }
-                a = max(3, bot0[x] - rr); b = min(h - 4, bot0[x] + rr)
+                a = max(3, bot0[x] - rr); b = min(h - 4, max(bot0[x], if (botOut[i] - bot0[x] > BITE * h) botOut[i].toInt() else bot0[x]) + rr)
                 bots[i] = bot0[x].toDouble()
+                if (sh.colCount[x] > 0 && sh.bottom[x] >= h - 3) bots[i] = (h - 1).toDouble() else
                 if (b > a) {
                     var top = Int.MIN_VALUE; for (y in a until b) top = max(top, -gy(y, x))
                     val limit = 0.5 * max(top, 4); var at = b - 1
@@ -234,7 +268,33 @@ object Flatten {
                 }
             }
             val xd = DoubleArray(xs.size) { xs[it].toDouble() }
-            return rimFit(xd, tops, h) to rimFit(xd, bots, h)
+            // Under a finger that holds the page there is no edge of the paper: the step found there is the fingertip's, further
+            // in. With fingers along most of an edge the curve ran through their tips, and what was printed below it — a page
+            // number, the last line — was outside the page. So the edge is also laid through the points that no finger lies at,
+            // and that curve is taken where it runs further out: a finger only ever pulls an edge inwards.
+            fun fit(v: DoubleArray, out: Int): Poly {
+                val all = rimFit(xd, v, h)
+                val free = xs.indices.filter { !finger(xs[it], v[it] + out * FINGER_OFF * h) }
+                if (free.size == xs.size || free.size < max(12, xs.size * 4 / 10)) return all
+                // Among the points left some are still a fingertip's, or print above one, and all of those lie inside the edge:
+                // the curve is laid through the outermost run of points, those inside it dropped round by round. A plain curve
+                // of the second order — the points lie in a few runs with gaps between, which a finer one swings through.
+                val px = DoubleArray(free.size) { xd[free[it]] }; val pv = DoubleArray(free.size) { v[free[it]] }
+                val use = BooleanArray(px.size) { true }; val even = FINGER_EVEN * h
+                var own = Num.polyfit(px, pv, 2, use)
+                for (round in 0 until 8) {
+                    var changed = false
+                    for (k in px.indices) { val d = out * (pv[k] - own.at(px[k])); val keep = d > -even && d < (if (round == 0) 5 else 3) * even; if (keep != use[k]) { use[k] = keep; changed = true } }
+                    if (use.count { it } < max(12, px.size * 4 / 10)) return all
+                    if (!changed) break
+                    own = Num.polyfit(px, pv, 2, use)
+                }
+                val kept = px.indices.filter { use[it] }
+                if (px[kept.last()] - px[kept.first()] < 0.6 * (xd.last() - xd.first())) return all
+                if (xd.any { abs(own.at(it) - all.at(it)) > FINGER_FAR * h }) return all
+                return if (xd.maxOf { out * (own.at(it) - all.at(it)) } > FINGER_OFF * h) own else all
+            }
+            return fit(tops, -1) to fit(bots, 1)
         }
 
         var o: Poly = bestLine(r, ys, rim, (w * 0.02).toInt(), 0.02).poly
@@ -292,6 +352,9 @@ object Flatten {
         return Edges(tb.first, tb.second, o)
     }
 
+    /** How far apart the steps off the print of the fold's three bands may lie and still be a lean; a share of a page's width. */
+    private const val FOLD_LEAN = 0.02
+
     /** The fold as a line x(y): it rarely runs straight down the flattened spread. Looked for near the fold found before, as the straight
      *  line along which the picture is darkest against both sides, or steps most from one side to the other; then moved onto the darkest
      *  line of the gutter, past which neither page may reach. */
@@ -329,6 +392,12 @@ object Flatten {
         val bx = DoubleArray(3) { val x = Num.round(line.slope * by[it] + at0); Spread.clear(f, x, parts[it][0], parts[it][1]).toDouble() }
         val moved = (0..2).any { abs(bx[it] - (line.slope * by[it] + at0)) >= 1 }
         if (!moved) return Poly.line(line.slope, at0)
+        // Where the fold lies in its own shade, with paper to either side, a band steps left as easily as right. Bands that
+        // step further apart than a lean explains have not found a leaning fold: laid through them, the line ran across the
+        // print from one page into the other, and the page came out narrower and slanted (shots 65 and 72 of
+        // `.scratch/stage2/in/anticka`). The line then keeps its lean and takes the step most bands ask for.
+        val step = DoubleArray(3) { bx[it] - (line.slope * by[it] + at0) }
+        if (step.max() - step.min() > FOLD_LEAN * (rect[2] - rect[0])) return Poly.line(line.slope, at0 + Num.median(step))
         val my = by.average(); val mx = bx.average()
         val slope = (0..2).sumOf { (by[it] - my) * (bx[it] - mx) } / (0..2).sumOf { (by[it] - my) * (by[it] - my) }
         return Poly.line(slope, mx - slope * my)

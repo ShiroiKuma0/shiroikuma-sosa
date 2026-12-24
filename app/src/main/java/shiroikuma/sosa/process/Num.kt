@@ -111,6 +111,26 @@ object Num {
         return Poly(lstsq(a, DoubleArray(idx.size) { y[idx[it]] }), mid, scale)
     }
 
+    /** The outer envelope of a rim over the columns [xs]: the tightest curve without a dent that lies outside it everywhere; [out] is 1 for a lower rim, -1 for an upper one. */
+    fun envelope(xs: List<Int>, rim: IntArray, out: Int): DoubleArray {
+        val n = xs.size; val hull = IntArray(n); var m = 0
+        fun v(i: Int) = out * rim[xs[i]].toDouble()
+        for (i in 0 until n) {
+            while (m >= 2) {
+                val a = hull[m - 2]; val b = hull[m - 1]
+                if ((xs[b] - xs[a]).toDouble() * (v(i) - v(a)) - (v(b) - v(a)) * (xs[i] - xs[a]) >= 0) m-- else break
+            }
+            hull[m++] = i
+        }
+        val e = DoubleArray(n); var k = 0
+        for (i in 0 until n) {
+            while (k + 1 < m - 1 && hull[k + 1] <= i) k++
+            val a = hull[k]; val b = hull[if (k + 1 < m) k + 1 else m - 1]
+            e[i] = out * (if (b == a) v(a) else v(a) + (v(b) - v(a)) * (xs[i] - xs[a]) / (xs[b] - xs[a]))
+        }
+        return e
+    }
+
     /** A fit that drops the points lying far off it, round by round. */
     fun robustFit(x: DoubleArray, y: DoubleArray, deg: Int, rounds: Int = 4): Poly {
         val w = BooleanArray(x.size) { true }

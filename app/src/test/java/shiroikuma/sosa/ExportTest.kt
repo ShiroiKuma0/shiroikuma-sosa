@@ -225,6 +225,22 @@ class ExportTest {
         assertEquals(records.map { r -> r.pages.map { it.tones } }, shiroikuma.sosa.process.RecordsJson.decode(shiroikuma.sosa.process.RecordsJson.encode(records)).map { r -> r.pages.map { it.tones } })
     }
 
+    @Test fun aFewPagesOfTintedPaperAreColourPagesAndALampIsNot() {
+        val quad = doubleArrayOf(0.0, 0.0, 9.0, 0.0, 9.0, 9.0, 0.0, 9.0)
+        val white = intArrayOf(220, 1, 20); val orange = intArrayOf(177, 15, 26)
+        fun book(n: Int, tinted: Int, paper: IntArray? = orange) = (1..n).map { k -> shiroikuma.sosa.process.ShotRecord("$k", 5, true, quad, pages = listOf(shiroikuma.sosa.process.PageRecord("S", intArrayOf(0, 0, 9, 9), 0.0, within = 0.0, tones = 0.0, paper = if (k <= tinted) paper else white))) }
+        fun colour(records: List<shiroikuma.sosa.process.ShotRecord>) = shiroikuma.sosa.process.Pipeline.decide(records).let { (kinds, colourBook) -> assertEquals(false, colourBook); kinds.count { it[0] } }
+        assertEquals(4, colour(book(60, 4)))
+        assertEquals(0, colour(book(60, 20)))                                 // a lamp that was on for a third of the book
+        assertEquals(0, colour(book(60, 4, intArrayOf(200, 0, 0))))           // paper with less colour than the book's
+        assertEquals(0, colour(book(60, 4, intArrayOf(0, 0, 0))))             // pages that are to stay as they are
+        assertEquals(0, colour(book(10, 2)))                                  // too few pages to tell the usual one
+        assertEquals(emptySet<String>(), shiroikuma.sosa.process.Pipeline.greys(book(60, 4)))
+        // the measure is kept, and a record without it says so
+        val back = shiroikuma.sosa.process.RecordsJson.decode(shiroikuma.sosa.process.RecordsJson.encode(book(60, 1, null)))
+        assertEquals(null, back[0].pages[0].paper); assertEquals(white.toList(), back[1].pages[0].paper!!.toList())
+    }
+
     @Test fun everyQualityIsNoLargerThanTheOneBeforeIt() {
         fun bound(v: Double) = if (v <= 0) Double.MAX_VALUE else v
         for ((a, b) in Export.LEVELS.zipWithNext()) assertTrue(bound(b.text) <= bound(a.text) && bound(b.picture) <= bound(a.picture))

@@ -26,8 +26,8 @@ class Print(val box: IntArray?, val ink: ByteArray, val inkW: Int, val inkH: Int
 /** The usual place of the print on a page of one book, in shares of the page's height. */
 class Frame(val w: Double, val h: Double, val top: Double, val left: Map<Char, Double>)
 
-/** What the cut of a text page came to: the part of the picture, how it was chosen, and whether lines were left out. */
-class TextCut(val cut: IntArray, val box: IntArray?, val how: String, val leftOut: Boolean)
+/** What the cut of a text page came to: the part of the picture, how it was chosen, whether lines were left out, whether the page is [blank] but for the edges of the pages underneath, and the [marks] within the print's bounds that become paper: pieces of such edges. */
+class TextCut(val cut: IntArray, val box: IntArray?, val how: String, val leftOut: Boolean, val blank: Boolean = false, val marks: List<IntArray> = emptyList())
 
 /** The cut: one size for the regular text pages of a book, placed around their print; a text page of another shape or with a larger
  *  block keeps its own size, tight to its print; a colour page is the page itself. */
@@ -45,9 +45,14 @@ object Cut {
 
     /** A part of the print in the shade is a shadow's blot from the square of the page's width by this ([clean]). */
     private const val BLOT = 16
+    /** How far the spread's finger mask reaches beyond a finger, about; a share of the page's width ([hands]). */
+    private const val FINGER_RIM = 0.03
 
-    /** What [hands] finds: the hands, and the shade that the plain red would have taken for one. Both as 0 and 255, of the page's size. */
-    class Hands(val mask: Mat, val shade: Mat)
+    /**
+     * What [hands] finds: the hands, and the shade that the plain red would have taken for one; and [core], the skin itself —
+     * the hands are widened beyond it, so that a thumb's own rim goes with it. All as 0 and 255, of the page's size.
+     */
+    class Hands(val mask: Mat, val shade: Mat, val core: Mat) { fun release() { mask.release(); shade.release(); core.release() } }
 
     /** What lies on a page and is not paper: thumbs found by their colour — redder and darker than the page's paper, reaching in from its rim —, and what of the finger mask of the first steps lies near skin. */
     fun hands(image: Mat, fingers: Mat, page: IntArray): Hands = bag { b ->
@@ -89,6 +94,7 @@ object Cut {
         Imgproc.dilate(shade, shade, b.own(Cv.ellipse(2 * r + 1)))      // as the hands are widened: the shade must not reach beyond what the plain red took
         // what the spread's own search took for a finger — by how coloured it is, and the shade is coloured — counts only near skin
         val by = b.own(Cv.grown(near, 2 * r))
+        val skin = b.own(thumb.clone())
         Imgproc.dilate(thumb, thumb, b.own(Cv.ellipse(2 * r + 1)))
         val out = Mat(); Imgproc.resize(thumb, out, image.size(), 0.0, 0.0, Imgproc.INTER_NEAREST)
         val f = b.mat(); Imgproc.threshold(fingers, f, 127.0, 255.0, Imgproc.THRESH_BINARY)
@@ -98,11 +104,31 @@ object Cut {
         val all = b.mat(); Imgproc.resize(fingers, all, small.size(), 0.0, 0.0, Imgproc.INTER_NEAREST); Imgproc.threshold(all, all, 127.0, 255.0, Imgproc.THRESH_BINARY)
         Core.bitwise_or(shade, all, shade); Core.bitwise_and(all, by, all); Core.bitwise_or(all, thumb, all); shade.setTo(Scalar(0.0), all)
         val rest = Mat(); Imgproc.resize(shade, rest, image.size(), 0.0, 0.0, Imgproc.INTER_NEAREST)
-        Hands(out, rest)
+        // the skin itself: the thumbs as they were found, and of the spread's finger mask — widened where it was made — its middle
+        val middle = b.mat(); Imgproc.erode(all, middle, b.own(Cv.ellipse(2 * max(1, ((px1 - px0) * FINGER_RIM).toInt()) + 1)))
+        Core.bitwise_or(skin, middle, skin)
+        val core = Mat(); Imgproc.resize(skin, core, image.size(), 0.0, 0.0, Imgproc.INTER_NEAREST)
+        Hands(out, rest, core)
     }
 
-    /** The print inside [rect] of a page: [ink] is 0 and 255, of the picture's size. Specks and what hangs on the rim are left out. */
-    fun print(ink: Mat, rect: IntArray, side: Char, pageHeight: Int): Print = bag { b ->
+    /** How much of a large part at the rim is ink where it is a blot of shade or a hand; print is about half ink ([print]). */
+    private const val BLOT_FULL = 0.75
+    /** How high a piece of a page's edge is at least where the ends of the print are looked for: higher than a digit ([print]). */
+    private const val EDGE_HIGH = 20
+    /** About the height of a digit there, and how near the next digit of a number stands. */
+    private const val DIGIT_HIGH = 12
+    private const val DIGIT_NEAR = 12
+
+    /** Whether a part of the reduced print, at [x], [w] wide and [h] high in [width], has the look of the edge of a page underneath: a thin upright piece near the page's own edge. */
+    private fun edge(x: Int, w: Int, h: Int, width: Int): Boolean {
+        val rim = (width * LINES_WITHIN).toInt()
+        return (x + w <= rim || x >= width - rim) && h >= 6 && h > 2.5 * w && w <= max(4, width / 100)
+    }
+
+    /** The print inside [rect] of a page: [ink] is 0 and 255, of the picture's size. Specks and what hangs on the rim are left out.
+     *  [known] is the print as an older way found it, reduced, where only the cleaned picture is left: the cleaning takes a blot at the
+     *  rim and leaves its specks, so what is not in it comes in only as a line of print. */
+    fun print(ink: Mat, rect: IntArray, side: Char, pageHeight: Int, known: Mat? = null): Print = bag { b ->
         val sub = ink.submat(Rect(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]))
         val s = 800.0 / max(sub.rows(), sub.cols())
         val raw = b.mat(); Imgproc.resize(sub, raw, Size(), s, s, Imgproc.INTER_AREA)
@@ -111,6 +137,9 @@ object Cut {
         val ww = m.cols(); val hh = m.rows()
         val labels = b.mat(); val stats = b.mat(); val n = Imgproc.connectedComponentsWithStats(m, labels, stats, b.mat(), 8, CvType.CV_32S)
         val lab = IntArray(ww * hh); labels.get(0, 0, lab); val rawBytes = ByteArray(ww * hh); raw.get(0, 0, rawBytes)
+        val old = known?.takeIf { it.cols() == ww && it.rows() == hh }?.let { k -> ByteArray(ww * hh).also { k.get(0, 0, it) } }
+        val was = IntArray(n); val now = IntArray(n)
+        if (old != null) for (j in lab.indices) if (rawBytes[j].toInt() != 0) { now[lab[j]]++; if (old[j].toInt() != 0) was[lab[j]]++ }
         val keep = BooleanArray(n); val st = IntArray(5)
         var bx0 = Int.MAX_VALUE; var by0 = Int.MAX_VALUE; var bx1 = -1; var by1 = -1
         for (i in 1 until n) {
@@ -119,14 +148,25 @@ object Cut {
             // what hugs the rim is shade or a neighbour's edge: thin along it, or a large blot (shade or a hand)
             val rimX = x <= 1 || x + w >= ww - 1; val rimY = y <= 1 || y + h >= hh - 1
             if ((rimX && w < ww * .08) || (rimY && h < hh * .05)) continue
-            if ((rimX || rimY) && a > ww * hh * .01) continue
+            // (a blot is solid; a line of print that reaches the rim — at the fold it often does — is half empty, and was lost here
+            // until 0.11.0, and with it the foot of three pages of 白い熊's “Antická atletika”; a narrow upright strip along the
+            // side is the edges of the pages underneath)
+            if ((rimX || rimY) && a > ww * hh * .01) { var full = 0; for (j in y until y + h) for (k in x until x + w) if (lab[j * ww + k] == i && rawBytes[j * ww + k].toInt() != 0) full++; if (full > BLOT_FULL * a || rimX && h > 3 * w && w < ww * .12) continue }
+            if (old != null && was[i] < .2 * now[i] && !(w > ww * .2 && w > 2 * h)) continue
             keep[i] = true; bx0 = min(bx0, x); by0 = min(by0, y); bx1 = max(bx1, x + w); by1 = max(by1, y + h)
         }
         val mask = ByteArray(ww * hh) { if (rawBytes[it].toInt() != 0 && keep[lab[it]]) 1 else 0 }
         val none = End("", 0)
         if (bx1 < 0) return@bag Print(null, mask, ww, hh, s, none, none, null)
         val box = intArrayOf((rect[0] + bx0 / s).toInt(), (rect[1] + by0 / s).toInt(), (rect[0] + bx1 / s).toInt(), (rect[1] + by1 / s).toInt())
-        val e = ends(mask, ww, hh, s, pageHeight, side)
+        // the ends are looked for without the edges of the pages underneath: a dash of theirs had been taken for the page number
+        val bare = mask.copyOf()
+        val single = b.own(Mat(hh, ww, CvType.CV_8U)); single.put(0, 0, mask)
+        val parts = b.mat(); val sizes = b.mat(); val c = Imgproc.connectedComponentsWithStats(single, parts, sizes, b.mat(), 8, CvType.CV_32S)
+        val at = Array(c) { i -> IntArray(5).also { sizes.get(i, 0, it) } }
+        val edges = pieces(at, ww)
+        if (edges.any { it }) { parts.get(0, 0, lab); for (i in bare.indices) if (edges[lab[i]]) bare[i] = 0 }
+        val e = ends(bare, ww, hh, s, pageHeight, side).let { if (it.third != null) it else ends(mask, ww, hh, s, pageHeight, side) }
         Print(box, mask, ww, hh, s, e.first, e.second, e.third)
     }
 
@@ -230,7 +270,8 @@ object Cut {
      */
     private fun without(p: Print, inner: IntArray, top: Int, bottom: Int, side: Char): IntArray? {
         val cols = IntArray(p.inkW); var total = 0
-        for (y in max(0, top) until min(p.inkH, bottom)) for (x in 0 until p.inkW) if (p.ink[y * p.inkW + x].toInt() != 0) { cols[x]++; total++ }
+        val (from, to) = lettered(p, max(0, top), min(p.inkH, bottom)) ?: return null
+        for (y in max(0, top) until min(p.inkH, bottom)) for (x in from..to) if (p.ink[y * p.inkW + x].toInt() != 0) { cols[x]++; total++ }
         if (total == 0) return null
         val gap = max(2, (APART_GAP * p.inkW).toInt())
         // the parts: [first column, last column, ink]
@@ -253,6 +294,117 @@ object Cut {
         return intArrayOf((inner[0] + x0 / p.scale).toInt(), (inner[1] + y0 / p.scale).toInt(), (inner[0] + (x1 + 1) / p.scale).toInt(), (inner[1] + (y1 + 1) / p.scale).toInt())
     }
 
+    /** Marks of one row nearer to each other than this belong together, as a share of the mask's width ([lettered]). */
+    private const val ROW_NEAR = 0.02
+    /** A group of marks this wide, as a share of the mask's width, is print whatever its height ([lettered]). */
+    private const val WORD_WIDE = 0.022
+    /** More of the ink than this is never told from the print: what stands apart then is print that the filter broke into pieces ([lettered]). */
+    private const val MARKS_MOST = 0.12
+    /** … but where more than this of it is thin upright pieces, within [LINES_WITHIN] of the page's width from its edge, it is the edges of pages all the same: on a nearly empty page they are most of the ink. */
+    private const val LINES_LEAST = 0.6
+    private const val LINES_WITHIN = 0.2
+    /** The margin around the print, as a share of the book's width of print ([book]). */
+    private const val MARGIN = 0.03
+    /** How far the book's size may go over the print of its usual page, and how much wider than the size a block may be before its page grows ([book]). */
+    private const val ROOM = 1.07
+    private const val FITS = 1.035
+
+    /**
+     * The first and the last column of the reduced mask that belong to print, among the rows [top, bottom). The marks that
+     * stand close together in a row are taken as one, and such a group is print where it is as wide as a short word, or has the shape
+     * of a single letter. The edges of the pages underneath show beside a page as thin upright lines, whole or in dashes,
+     * and are neither. They had widened the block of half the left pages of a book, and through its size every page got
+     * a wide margin on one side (page 80 of 白い熊's “Olympijský mýtus”, 2026-12-23). A column of lines that run downwards
+     * is made of letters, and stays; so does everything on a page whose print is broken ([MARKS_MOST]). Null for a page with
+     * nothing on it but such edges.
+     */
+    private fun lettered(p: Print, top: Int, bottom: Int): Pair<Int, Int>? {
+        val all = 0 to p.inkW - 1
+        if (bottom <= top) return all
+        return bag { b ->
+            val m = b.own(Mat(bottom - top, p.inkW, CvType.CV_8U)); m.put(0, 0, p.ink.copyOfRange(top * p.inkW, bottom * p.inkW))
+            // what is surely the edge of a page underneath: a thin upright piece near the page's own edge. (A thin letter is one
+            // by its shape, too; the word it stands in is print without it.)
+            val labels = b.mat(); val marks = b.mat(); val c = Imgproc.connectedComponentsWithStats(m, labels, marks, b.mat(), 8, CvType.CV_32S)
+            val of = IntArray(c * 5); marks.get(0, 0, of)
+            val edges = (1 until c).filter { i -> edge(of[5 * i], of[5 * i + 2], of[5 * i + 3], p.inkW) }
+            /** How much ink such pieces hold outside the columns [lo] to [hi]. */
+            fun lines(lo: Int, hi: Int): Int = edges.sumOf { i -> if (of[5 * i] + of[5 * i + 2] <= lo || of[5 * i] > hi) of[5 * i + 4] else 0 }
+            val near = max(3, (ROW_NEAR * p.inkW).toInt()) or 1
+            val rest = b.mat(); m.copyTo(rest); if (edges.isNotEmpty()) rest.setTo(Scalar(0.0), b.own(Cv.parts(labels, marks, edges)))
+            val rows = b.mat(); Imgproc.morphologyEx(rest, rows, Imgproc.MORPH_CLOSE, b.own(Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(near.toDouble(), 1.0))))
+            val stats = b.mat(); val n = Imgproc.connectedComponentsWithStats(rows, b.mat(), stats, b.mat(), 8, CvType.CV_32S)
+            val st = IntArray(n * 5); stats.get(0, 0, st)
+            var lo = Int.MAX_VALUE; var hi = -1; val word = max(6, (WORD_WIDE * p.inkW).toInt())
+            // a word, or a rule across
+            for (i in 1 until n) {
+                val x = st[5 * i]; val w = st[5 * i + 2]; val h = st[5 * i + 3]
+                if (w >= word && h >= 2 && h <= 2 * w) { lo = min(lo, x); hi = max(hi, x + w - 1) }
+            }
+            // letters or digits by themselves beside the words — a page number, a column of lines that run downwards — are print
+            // where they are most of what stands on that side; the short pieces of a line are not
+            val lo0 = if (hi < 0) p.inkW else lo; val hi0 = hi; val single = IntArray(2); val other = IntArray(2)
+            for (i in 1 until n) {
+                val x = st[5 * i]; val w = st[5 * i + 2]; val h = st[5 * i + 3]; val side = if (x < lo0) 0 else if (x + w - 1 > hi0) 1 else continue
+                if (w >= 4 && h >= 5 && h <= 2.5 * w) single[side] += st[5 * i + 4] else other[side] += st[5 * i + 4]
+            }
+            for (i in 1 until n) {
+                val x = st[5 * i]; val w = st[5 * i + 2]; val h = st[5 * i + 3]; val side = if (x < lo0) 0 else if (x + w - 1 > hi0) 1 else continue
+                if (single[side] > 2 * other[side] && w >= 4 && h >= 5 && h <= 2.5 * w) { lo = min(lo, x); hi = max(hi, x + w - 1) }
+            }
+            if (hi < 0) { val ink = Core.countNonZero(m); return@bag if (ink > 0 && lines(p.inkW, p.inkW) > LINES_LEAST * ink) null else all }
+            var out = 0; var ink = 0
+            for (y in top until bottom) for (x in 0 until p.inkW) if (p.ink[y * p.inkW + x].toInt() != 0) { ink++; if (x < lo || x > hi) out++ }
+            if (out > MARKS_MOST * ink && lines(lo, hi) <= LINES_LEAST * out) all else lo to hi
+        }
+    }
+
+    /** How far beyond the print around it a piece of a page's edge stands at least, in points of the reduced print ([marks]). */
+    private const val MARK_OFF = 6
+    /** How far above and below such a piece the print is asked where it begins, as a share of the reduced print's height. */
+    private const val MARK_ROWS = 0.06
+    /** A piece higher than this share of the print's height is a rule of the page's own. */
+    private const val MARK_HIGH = 0.4
+
+    /**
+     * The pieces of the edges of the pages underneath that [Cut.text] does not reach, as parts of the page's picture: where a page
+     * is laid at a slant, they stand beside the lines at their own height and yet within the bounds of the print as a whole (shot
+     * 118 of 白い熊's “Olympijský mýtus”). Such a piece is thin and upright, near the page's own edge, and stands clear outside
+     * the print of the lines around it; a digit 1 at the start of a line stands in that line's own edge and stays.
+     */
+    fun marks(p: Print, rect: IntArray): List<IntArray> = bag { b ->
+        val m = b.own(Mat(p.inkH, p.inkW, CvType.CV_8U)); m.put(0, 0, p.ink)
+        val stats = b.mat(); val c = Imgproc.connectedComponentsWithStats(m, b.mat(), stats, b.mat(), 8, CvType.CV_32S)
+        val at = Array(c) { i -> IntArray(5).also { stats.get(i, 0, it) } }
+        val pieces = pieces(at, p.inkW)
+        if (pieces.none { it }) return@bag emptyList()
+        val reach = (MARK_ROWS * p.inkH).toInt(); val side = (p.inkW * LINES_WITHIN).toInt()
+        (1 until c).filter { pieces[it] && at[it][3] <= MARK_HIGH * p.inkH }.mapNotNull { i ->
+            val (x, y, w, h) = at[i]
+            val left = x + w <= side
+            // where the print of the lines around it begins, or ends
+            var edge = if (left) Int.MAX_VALUE else -1
+            for (k in 1 until c) {
+                if (pieces[k] || edge(at[k][0], at[k][2], at[k][3], p.inkW) || at[k][4] < 8 || at[k][1] >= y + h + reach || at[k][1] + at[k][3] <= y - reach) continue
+                edge = if (left) min(edge, at[k][0]) else max(edge, at[k][0] + at[k][2])
+            }
+            if (if (left) x + w + MARK_OFF > edge else edge >= 0 && x - MARK_OFF < edge) return@mapNotNull null
+            intArrayOf((rect[0] + (x - 2) / p.scale).toInt(), (rect[1] + (y - 2) / p.scale).toInt(), (rect[0] + (x + w + 2) / p.scale).toInt() + 1, (rect[1] + (y + h + 2) / p.scale).toInt() + 1)
+        }
+    }
+
+    /** Which parts of the reduced print (their left, top, width, height and size) are pieces of the edges of the pages underneath. */
+    private fun pieces(at: Array<IntArray>, width: Int): BooleanArray {
+        val c = at.size
+        // a piece no higher than a digit is one only where it stands alone, with something below it: 1 and 11 are page numbers
+        fun alone(i: Int): Boolean {
+            val (x, y, w, h) = at[i]
+            return (1 until c).none { k -> k != i && at[k][1] < y + h && at[k][1] + at[k][3] > y && at[k][0] < x + w + DIGIT_NEAR && at[k][0] + at[k][2] > x - DIGIT_NEAR } &&
+                (1 until c).any { k -> at[k][1] >= y + h && at[k][4] >= 12 && !edge(at[k][0], at[k][2], at[k][3], width) }
+        }
+        return BooleanArray(c) { i -> i > 0 && edge(at[i][0], at[i][2], at[i][3], width) && (at[i][3] >= EDGE_HIGH || at[i][3] >= DIGIT_HIGH && alone(i)) }
+    }
+
     /** The part of the page that lies clear of its rim, where the print is looked for. */
     fun inner(page: IntArray): IntArray {
         val ix = ((page[2] - page[0]) * .02).toInt(); val iy = ((page[3] - page[1]) * .015).toInt()
@@ -265,9 +417,9 @@ object Cut {
     /**
      * The cut of every text page of a book. A running head is a line that stands apart at the same end of most pages, at the same
      * height on every page that has it (which a chapter's title does not); a page number stands apart and is short. With [numbers]
-     * off both are left out. Gives null for every page when the book has no page with a usual block of print.
+     * off both are left out. [base] is the size of a page set by hand for the book, across and down, as shares of the page's height. Gives null for every page when the book has no page with a usual block of print.
      */
-    fun book(pages: List<TextPage>, numbers: Boolean): List<TextCut?> {
+    fun book(pages: List<TextPage>, numbers: Boolean, base: DoubleArray? = null): List<TextCut?> {
         fun height(q: TextPage) = q.page[3] - q.page[1]
         fun at(q: TextPage, top: Boolean): Double = (if (top) q.print.trim!![0] else q.print.trim!![1]) / (q.print.scale * height(q))
         val text = pages.filter { it.print.box != null && it.print.trim != null }
@@ -278,7 +430,7 @@ object Cut {
             val m = c.maxByOrNull { v -> c.count { abs(it - v) < 0.015 } }!!
             if (c.count { abs(it - m) < 0.015 } >= max(3.0, 0.15 * text.size)) heads[e] = m
         }
-        val boxes = HashMap<TextPage, IntArray?>(); val left = HashMap<TextPage, Boolean>()
+        val boxes = HashMap<TextPage, IntArray?>(); val left = HashMap<TextPage, Boolean>(); val blank = HashMap<TextPage, Boolean>()
         for (q in pages) {
             val p = q.print; var box = p.box; var out = false
             if (p.box != null && p.trim != null) {
@@ -288,7 +440,9 @@ object Cut {
                     return if (!numbers && (end.kind == "number" || (end.kind == "head" && h != null && abs(at(q, e == 0) - h) < 0.015))) end.row else null
                 }
                 val t = leave(0); val bt = leave(1); out = t != null || bt != null
-                box = without(p, inner(q.page), t ?: p.trim[0], bt ?: p.trim[1], q.side)
+                val from = t ?: p.trim[0]; val to = bt ?: p.trim[1]
+                if (lettered(p, max(0, from), min(p.inkH, to)) == null) { blank[q] = true; box = null }
+                else box = without(p, inner(q.page), from, to, q.side)
             }
             boxes[q] = box; left[q] = out
         }
@@ -305,56 +459,265 @@ object Cut {
         // A blurred shot does not count either: the filter breaks its print into pieces, and what is found as its block is wider
         // or narrower than the print. (Shot 11 of the first test book, shaken, had set the width of the whole book.)
         val model = usual.filter { regular(it) && !it.blurred }.ifEmpty { usual.filter { regular(it) } }.ifEmpty { usual }
-        // The book's size holds the print of every regular page: the largest block among those near the usual one. A block
-        // clearly larger than that — a picture over the whole page — is an exception and does not widen it.
-        // (The blocks of ordinary pages differ by a tenth, with the print and with how well the page's edge was found.)
-        // One page alone does not set it either: the size is the largest that a few pages come near (within 3 in 100) — two,
-        // or one page in fifty of a long book. A single page whose block was found too wide had every page of a book cut with
-        // a wide margin on one side; it keeps its own size now, as any exception does.
-        fun largest(v: DoubleArray, usualOne: Double, most: Double): Double {
-            val near = v.filter { it <= usualOne * most }.sortedDescending()
-            val few = if (near.size < 8) 1 else max(2, near.size / 50)
-            return near.firstOrNull { top -> near.count { it >= top * 0.97 } >= few } ?: usualOne
-        }
+        // The book's size is that of its usual pages, never of its widest: nine pages in ten fit it — the left and the right
+        // pages of a book differ by a few hundredths —, and it goes no further than [ROOM] over the middle one. A page
+        // whose print is larger becomes larger by itself and changes no other (白い熊, 2026-12-24). Until 0.10.2 the size held the largest blocks that several pages share, and a
+        // few pages with something wrong beside their print gave every page of the book a wide margin. The height counts
+        // from a page a little above the middle: many pages of a book end early.
         val ws = shares(model) { _, b -> (b[2] - b[0]).toDouble() }; val hs = shares(model) { _, b -> (b[3] - b[1]).toDouble() }
+        // set by hand instead ([base]): the whole size of a page of the book, its margins with it
+        val byHand = base?.let { val w = it[0] / (1 + 2 * MARGIN); doubleArrayOf(w, max(0.1, it[1] - 2 * MARGIN * w)) }
         val frame = Frame(
-            largest(ws, Num.median(ws), 1.2), largest(hs, Num.percentile(hs, 75.0), 1.08),
+            byHand?.get(0) ?: min(Num.percentile(ws, 90.0), Num.median(ws) * ROOM), byHand?.get(1) ?: min(Num.percentile(hs, 90.0), Num.percentile(hs, 60.0) * ROOM),
             Num.median(shares(model) { q, b -> (b[1] - q.page[1]).toDouble() }),
             "LRS".associateWith { sd -> model.filter { it.side == sd }.takeIf { it.isNotEmpty() }?.let { Num.median(shares(it) { q, b -> (b[0] - q.page[0]).toDouble() }) } ?: 0.1 },
         )
+        val usualW = Num.median(ws)
         return pages.map { q ->
-            val b = boxes[q]; val h = height(q); val m = (0.03 * frame.w * h).toInt()
+            val b = boxes[q]; val h = height(q); val m = (MARGIN * frame.w * h).toInt()
             val fw = Num.round(frame.w * h); val fh = Num.round(frame.h * h)
-            // the margin around the size takes up a block a little larger than it
-            val fits = b == null || (b[2] - b[0] <= fw * 1.05 && b[3] - b[1] <= fh * 1.05)
-            if (!regular(q) || !fits) {
+            if (!regular(q)) {
                 // its own size: tight to its print, or the page itself where there is none
-                if (b != null) return@map TextCut(intArrayOf(max(b[0] - m, 0), max(b[1] - m, 0), b[2] + m, b[3] + m), b, TIGHT, left[q] == true)
+                if (b != null) return@map TextCut(intArrayOf(max(b[0] - m, 0), max(b[1] - m, 0), b[2] + m, b[3] + m), b, TIGHT, left[q] == true, marks = marks(q.print, inner(q.page)))
                 val d = ((q.page[2] - q.page[0]) * .012).toInt()
-                return@map TextCut(intArrayOf(q.page[0] + d, q.page[1] + d, q.page[2] - d, q.page[3] - d), null, WHOLE, false)
+                return@map TextCut(intArrayOf(q.page[0] + d, q.page[1] + d, q.page[2] - d, q.page[3] - d), null, WHOLE, false, blank[q] == true)
             }
+            // The margin takes up a block a little larger than the size; a larger one makes its own page larger, in that direction alone.
+            val wide = b != null && b[2] - b[0] > fw * FITS; val high = b != null && b[3] - b[1] > fh + fw * (FITS - 1)
             // The book's size, in the page's own measure: around the print where it fills the size, at the usual place where it is short.
             fun place(lo: Int?, hi: Int?, size: Int, usualAt: Double): Int {
                 if (lo == null || hi == null) return Num.round(usualAt)
                 if (hi - lo >= 0.9 * size) return lo - (size - (hi - lo)) / 2
                 return Num.round(usualAt).coerceIn(min(hi - size, lo), max(hi - size, lo))
             }
-            val x = place(b?.get(0), b?.get(2), fw, q.page[0] + frame.left[q.side]!! * h)
-            val y = place(b?.get(1), b?.get(3), fh, q.page[1] + frame.top * h)
-            TextCut(intArrayOf(x - m, y - m, x + fw + m, y + fh + m), b, if (normal(q)) USUAL else if (b != null) SHORT else EMPTY, left[q] == true)
+            // Across, the room the size leaves beside a usual block is shared by both sides. A narrower block — verses, a short
+            // page — stands at its usual place, but never nearer to an edge than a usual one does. (A page's own edge is found
+            // now nearer, now farther, and a block under nine tenths of the size had all the room put on one side for it:
+            // page 42 of 白い熊's “Antická atletika”, 2026-12-23.)
+            val spare = max(0, Num.round((frame.w - usualW) * h / 2))
+            fun across(lo: Int?, hi: Int?): Int {
+                val at = q.page[0] + frame.left[q.side]!! * h - spare
+                if (lo == null || hi == null) return Num.round(at)
+                if (hi - lo >= fw - 2 * spare) return lo - (fw - (hi - lo)) / 2
+                return Num.round(at).coerceIn(hi + spare - fw, lo - spare)
+            }
+            val x = if (wide) b!![0] else across(b?.get(0), b?.get(2)); val x1 = if (wide) b!![2] else x + fw
+            val y = if (high) b!![1] else place(b?.get(1), b?.get(3), fh, q.page[1] + frame.top * h); val y1 = if (high) b!![3] else y + fh
+            TextCut(intArrayOf(x - m, y - m, x1 + m, y1 + m), b, if (wide || high) TIGHT else if (normal(q)) USUAL else if (b != null) SHORT else EMPTY, left[q] == true, blank[q] == true, if (b != null) marks(q.print, inner(q.page)) else emptyList())
         }
     }
 
-    /** A text page's black-and-white picture made clean: hands and everything outside [inner] become paper, and so does what hangs on the rim. */
-    fun clean(bw: Mat, hands: Mat, inner: IntArray, shade: Mat? = null) = bag { b ->
-        bw.setTo(Scalar(255.0), hands)
+    /** Print on the rim of a page's area or beyond it ([rim]): its picture, 0 and 255, of the page's picture's size, and the page's area grown to hold it. */
+    class Rim(val print: Mat, val page: IntArray)
+
+    /** A letter is at least this high and at most that, as shares of the page's height; a word run together at most [LETTER_WIDE] of its width ([rim]). */
+    private const val LETTER_LOW = 0.0035
+    private const val LETTER_HIGH = 0.05
+    private const val LETTER_WIDE = 0.2
+    /** Letters of one row stand no further apart than their height by this; a thin upright piece no further from a letter than by [LETTER_BESIDE]. */
+    private const val LETTER_GAP = 1.2
+    private const val LETTER_BESIDE = 0.6
+    /** This much of what lies around print on the rim is paper, by its colour. */
+    private const val RIM_PAPER = 0.55
+    /** How much room print on the rim gets on its outer side, as a share of the page's height. */
+    private const val RIM_ROOM = 0.005
+
+    /** The rows that letters stand in: for each of the letters [ids] — parts of [st], from left to right — the row's own number. */
+    private fun rows(st: IntArray, ids: List<Int>, thin: BooleanArray, high: Int): IntArray {
+        val group = IntArray(st.size / 5) { it }
+        fun root(i: Int): Int { var r = i; while (group[r] != r) r = group[r]; var k = i; while (group[k] != r) { val nx = group[k]; group[k] = r; k = nx }; return r }
+        val reach = (LETTER_GAP * high).toInt()
+        for ((k, i) in ids.withIndex()) {
+            val xi = st[5 * i]; val yi = st[5 * i + 1]; val wi = st[5 * i + 2]; val hi = st[5 * i + 3]
+            for (m in k + 1 until ids.size) {
+                val j = ids[m]; val gap = st[5 * j] - (xi + wi)
+                if (gap > reach) break
+                val yj = st[5 * j + 1]; val hj = st[5 * j + 3]; val least = min(hi, hj)
+                if (min(yi + hi, yj + hj) - max(yi, yj) < 0.5 * least) continue
+                if (gap <= (if (thin[i] || thin[j]) LETTER_BESIDE else LETTER_GAP) * least) group[root(i)] = root(j)
+            }
+        }
+        for (i in ids) group[i] = root(i)
+        return group
+    }
+
+    /**
+     * The print that stands beside a hand; null where there is none. A hand is taken wider than the skin, so that the thumb's own
+     * rim goes with it, and in the shade around it the specks go; with both went the words of a line that runs on beside a thumb
+     * — of the last line of a page held at its foot, most of all (page 172 of 白い熊's “Antická atletika”, 2026-12-24; the notes
+     * at the foot of `test5`). Print is told there as on the rim ([rim]): letters that stand in a row — a row that comes out of
+     * the hand's reach, with letters that lie clear of it. What touches the skin itself is the thumb.
+     */
+    fun beside(bw: Mat, hands: Hands, page: IntArray): Mat? = bag { b ->
+        val at = b.mat(); Core.bitwise_or(hands.mask, hands.shade, at)
+        if (Core.countNonZero(at) == 0) return@bag null
+        val pw = page[2] - page[0]; val ph = page[3] - page[1]; val cols = bw.cols(); val rws = bw.rows()
+        val dark = b.mat(); Imgproc.threshold(bw, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV)
+        val labels = b.mat(); val stats = b.mat(); val n = Imgproc.connectedComponentsWithStats(dark, labels, stats, b.mat(), 8, CvType.CV_32S)
+        if (n < 2) return@bag null
+        val st = IntArray(n * 5); stats.get(0, 0, st)
+        // how much of each part lies in a hand's reach, and whether it touches skin
+        val reached = IntArray(n); val skin = BooleanArray(n)
+        val box = Imgproc.boundingRect(at); val near = b.own(Cv.grown(hands.core, 2))
+        val line = IntArray(box.width); val a = ByteArray(box.width); val c = ByteArray(box.width)
+        for (y in box.y until box.y + box.height) {
+            labels.get(y, box.x, line); at.get(y, box.x, a); near.get(y, box.x, c)
+            for (x in 0 until box.width) { val i = line[x]; if (i > 0) { if (a[x].toInt() != 0) reached[i]++; if (c[x].toInt() != 0) skin[i] = true } }
+        }
+        val low = max(8, (ph * LETTER_LOW).toInt()); val high = (ph * LETTER_HIGH).toInt(); val wide = (pw * LETTER_WIDE).toInt()
+        val letter = BooleanArray(n); val thin = BooleanArray(n); var any = false
+        for (i in 1 until n) {
+            val x = st[5 * i]; val y = st[5 * i + 1]; val w = st[5 * i + 2]; val h = st[5 * i + 3]; val area = st[5 * i + 4]
+            if (skin[i] || x <= 0 || y <= 0 || x + w >= cols || y + h >= rws) continue
+            if (h < low || h > high || w < 3 || w > wide || w > 6 * h || area < 20) continue
+            if (w > 1.5 * h && area > 0.9 * w * h) continue
+            letter[i] = true; thin[i] = 2 * h > 9 * w
+            if (reached[i] > 0) any = true
+        }
+        if (!any) return@bag null
+        val ids = (1 until n).filter { letter[it] }.sortedBy { st[5 * it] }
+        val row = rows(st, ids, thin, high)
+        val size = IntArray(n); val solid = IntArray(n); val clear = IntArray(n)
+        for (i in ids) { val r = row[i]; size[r]++; if (!thin[i]) { solid[r]++; if (reached[i] == 0) clear[r]++ } }
+        val spared = HashSet<Int>(); val boxes = ArrayList<IntArray>()
+        for ((r, members) in ids.filter { reached[it] > 0 }.groupBy { row[it] }) {
+            if (size[r] < BESIDE_ROW || clear[r] < BESIDE_CLEAR) continue
+            spared.addAll(members)
+            val x0 = members.minOf { st[5 * it] }; val y0 = members.minOf { st[5 * it + 1] }; val x1 = members.maxOf { st[5 * it] + st[5 * it + 2] }; val y1 = members.maxOf { st[5 * it + 1] + st[5 * it + 3] }
+            val rise = y1 - y0; boxes.add(intArrayOf(x0 - rise / 2, y0 - 6 * rise / 10, x1 + rise / 2, y1 + 4 * rise / 10))
+        }
+        if (spared.isEmpty()) return@bag null
+        // with a row its small parts: dots, accents, commas
+        for (i in 1 until n) {
+            if (i in spared || skin[i] || reached[i] == 0) continue
+            val x = st[5 * i]; val y = st[5 * i + 1]; val w = st[5 * i + 2]; val h = st[5 * i + 3]
+            if (h > high || w > high) continue
+            if (boxes.any { x >= it[0] && y >= it[1] && x + w <= it[2] && y + h <= it[3] }) spared.add(i)
+        }
+        Cv.parts(labels, stats, spared)
+    }
+
+    /** A row beside a hand is print with this many letters, of which so many lie clear of the hand's reach ([beside]). */
+    private const val BESIDE_ROW = 4
+    private const val BESIDE_CLEAR = 2
+
+    /** The page whose inner part ([inner]) is [r]. */
+    private fun around(r: IntArray): IntArray {
+        fun by(size: Int, share: Double): Int { var i = (size * share / (1 - 2 * share)).toInt(); while (((size + 2 * i) * share).toInt() > i) i++; while (((size + 2 * i) * share).toInt() < i) i--; return i }
+        val ix = by(r[2] - r[0], .02); val iy = by(r[3] - r[1], .015)
+        return intArrayOf(r[0] - ix, r[1] - iy, r[2] + ix, r[3] + iy)
+    }
+
+    /**
+     * The print that lies on the rim of the page's area or beyond it, and the area that holds it; null where there is none. [bw] is
+     * the page as the filter made it, [image] as it was photographed, [hands] what [hands] found; [page] the page's area.
+     *
+     * The cleaning takes away what touches the rim of the area's inner part and all that lies beyond: the table, the shade of the
+     * fold, the edges of the pages underneath, the letters of the facing page. But a page's edge is found now nearer, now farther,
+     * and print stood there too: page numbers at the foot, the first letters of a title, the last line of a page, the ends of lines
+     * at the fold — all of them cleaned away, in book after book (白い熊's “Olympijský mýtus” and “Antická atletika”,
+     * 2026-12-24), and differently from one making of the same shot to the next. So print is told there by what it is: letters
+     * that stand in a row. On a side of the page such a row stays where it runs on into the page — the facing page's letters lie
+     * beyond a gutter —; at the head and the foot where it lies on paper. A single part, thin upright pieces among themselves,
+     * a line along the rim, anything that reaches the picture's own rim or lies at a hand are not print.
+     */
+    fun rim(bw: Mat, image: Mat, hands: Mat, page: IntArray): Rim? = bag { b ->
+        val pw = page[2] - page[0]; val ph = page[3] - page[1]; val cols = bw.cols(); val rows = bw.rows()
+        val inner = inner(page)
+        // clear of the strip that [clean] tells by what hangs on the rim
+        val c0 = inner[0] + 3; val c1 = inner[1] + 3; val c2 = inner[2] - 3; val c3 = inner[3] - 3
+        val dark = b.mat(); Imgproc.threshold(bw, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV); dark.setTo(Scalar(0.0), hands)
+        val labels = b.mat(); val stats = b.mat(); val n = Imgproc.connectedComponentsWithStats(dark, labels, stats, b.mat(), 8, CvType.CV_32S)
+        if (n < 2) return@bag null
+        val st = IntArray(n * 5); stats.get(0, 0, st)
+        val low = max(8, (ph * LETTER_LOW).toInt()); val high = (ph * LETTER_HIGH).toInt(); val wide = (pw * LETTER_WIDE).toInt()
+        val letter = BooleanArray(n); val thin = BooleanArray(n); val within = BooleanArray(n); val across = BooleanArray(n)
+        var any = false
+        for (i in 1 until n) {
+            val x = st[5 * i]; val y = st[5 * i + 1]; val w = st[5 * i + 2]; val h = st[5 * i + 3]; val a = st[5 * i + 4]
+            if (x <= 0 || y <= 0 || x + w >= cols || y + h >= rows) continue        // the table, the facing page, what the picture's rim was drawn out to
+            if (h < low || h > high || w < 3 || w > wide || w > 6 * h || a < 20) continue
+            if (w > 1.5 * h && a > 0.9 * w * h) continue                             // a solid block
+            letter[i] = true; thin[i] = 2 * h > 9 * w
+            across[i] = x >= c0 && x + w <= c2                                       // within the area from side to side
+            within[i] = across[i] && y >= c1 && y + h <= c3
+            if (!within[i]) any = true
+        }
+        if (!any) return@bag null
+        // the rows: letters that stand beside each other
+        val ids = (1 until n).filter { letter[it] }.sortedBy { st[5 * it] }
+        val row = rows(st, ids, thin, high); fun root(i: Int) = row[i]
+        val size = IntArray(n); val solid = IntArray(n); val inside = BooleanArray(n); val anchor = BooleanArray(n)
+        for (i in ids) { val r = root(i); size[r]++; if (!thin[i]) solid[r]++; if (within[i]) inside[r] = true; if (across[i]) anchor[r] = true }
+        // what lies at a hand: the rim of a finger, its nail
+        val by = max(4, (pw * .005).toInt())
+        fun atHand(i: Int): Boolean {
+            val x0 = max(st[5 * i] - by, 0); val y0 = max(st[5 * i + 1] - by, 0); val x1 = min(st[5 * i] + st[5 * i + 2] + by, cols); val y1 = min(st[5 * i + 1] + st[5 * i + 3] + by, rows)
+            return Core.countNonZero(hands.submat(Rect(x0, y0, x1 - x0, y1 - y0))) > 0
+        }
+        // the rows on the rim, each by its own bounds
+        val rimmed = ids.filter { !within[it] }.groupBy { root(it) }.filter { (r, _) -> size[r] >= 2 && solid[r] >= 1 }
+        if (rimmed.isEmpty()) return@bag null
+        // the paper's colour, asked only where a row stands by itself
+        var lab: Mat? = null; var mid: IntArray? = null; val k = 4
+        fun onPaper(x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+            if (lab == null) {
+                val small = b.mat(); Imgproc.resize(image, small, Size(), 1.0 / k, 1.0 / k, Imgproc.INTER_AREA); Imgproc.cvtColor(small, small, Imgproc.COLOR_BGR2Lab); lab = small
+                val ch = ArrayList<Mat>(); Core.split(small, ch); ch.forEach { b.own(it) }
+                val area = Rect(c0 / k, c1 / k, max(1, min(c2 / k, small.cols()) - c0 / k), max(1, min(c3 / k, small.rows()) - c1 / k))
+                // of the brighter half: the print does not count
+                val light = Num.percentile(Cv.histogram(ch[0].submat(area), Mat()), 50.0)
+                val paper = b.mat(); Core.compare(ch[0].submat(area), Scalar(light), paper, Core.CMP_GE)
+                mid = IntArray(3) { c -> Num.percentile(Cv.histogram(ch[c].submat(area), paper), 50.0).toInt() }
+            }
+            val l = lab!!; val m = mid!!
+            val a0 = (x0 / k).coerceIn(0, l.cols() - 1); val b0 = (y0 / k).coerceIn(0, l.rows() - 1); val a1 = ((x1 + k - 1) / k).coerceIn(a0 + 1, l.cols()); val b1 = ((y1 + k - 1) / k).coerceIn(b0 + 1, l.rows())
+            val part = b.mat(); Core.inRange(l.submat(Rect(a0, b0, a1 - a0, b1 - b0)), Scalar(m[0] * .75, m[1] - 9.0, m[2] - 12.0), Scalar(255.0, m[1] + 9.0, m[2] + 12.0), part)
+            return Core.countNonZero(part) >= RIM_PAPER * (a1 - a0) * (b1 - b0)
+        }
+        val spared = HashSet<Int>(); val boxes = ArrayList<IntArray>()
+        for ((r, members) in rimmed) {
+            // on a side of the page, only what runs on into it; at the head and the foot, what stands on paper
+            val own = members.filter { (across[it] || anchor[r]) && !atHand(it) }
+            if (own.isEmpty()) continue
+            val x0 = own.minOf { st[5 * it] }; val y0 = own.minOf { st[5 * it + 1] }; val x1 = own.maxOf { st[5 * it] + st[5 * it + 2] }; val y1 = own.maxOf { st[5 * it + 1] + st[5 * it + 3] }
+            val rise = y1 - y0
+            if (!inside[r] && !onPaper(x0 - rise / 2, y0 - rise / 2, x1 + rise / 2, y1 + rise / 2)) continue
+            spared.addAll(own); boxes.add(intArrayOf(x0 - rise / 2, y0 - 6 * rise / 10, x1 + rise / 2, y1 + 4 * rise / 10))
+        }
+        if (spared.isEmpty()) return@bag null
+        // with a row its small parts: dots, accents, commas, a thin letter that stands apart
+        for (i in 1 until n) {
+            if (i in spared) continue
+            val x = st[5 * i]; val y = st[5 * i + 1]; val w = st[5 * i + 2]; val h = st[5 * i + 3]
+            if (x <= 0 || y <= 0 || x + w >= cols || y + h >= rows || h > high || w > wide) continue
+            if (x >= c0 && y >= c1 && x + w <= c2 && y + h <= c3) continue
+            if (boxes.any { x >= it[0] && y >= it[1] && x + w <= it[2] && y + h <= it[3] } && !atHand(i)) spared.add(i)
+        }
+        var x0 = inner[0]; var y0 = inner[1]; var x1 = inner[2]; var y1 = inner[3]; val room = max(12, (ph * RIM_ROOM).toInt())
+        for (i in spared) { x0 = min(x0, st[5 * i] - room); y0 = min(y0, st[5 * i + 1] - room); x1 = max(x1, st[5 * i] + st[5 * i + 2] + room); y1 = max(y1, st[5 * i + 1] + st[5 * i + 3] + room) }
+        // (the area may reach past the picture, as a cut may: it is a measure, and its inner part is what is looked at)
+        Rim(Cv.parts(labels, stats, spared), around(intArrayOf(max(x0, 0), max(y0, 0), min(x1, cols), min(y1, rows))))
+    }
+
+    /** A text page's black-and-white picture made clean: hands and everything outside [inner] become paper, and so does what hangs on the rim — but for the print there, [spare] ([rim]). */
+    fun clean(bw: Mat, hands: Mat, inner: IntArray, shade: Mat? = null, spare: Mat? = null) = bag { b ->
+        if (spare == null) bw.setTo(Scalar(255.0), hands) else { val h = b.own(hands.clone()); h.setTo(Scalar(0.0), spare); bw.setTo(Scalar(255.0), h) }
         val keep = b.own(Mat.zeros(bw.size(), CvType.CV_8U)); val r = Rect(inner[0], inner[1], inner[2] - inner[0], inner[3] - inner[1])
-        keep.submat(r).setTo(Scalar(255.0)); Core.bitwise_not(keep, keep); bw.setTo(Scalar(255.0), keep)
+        keep.submat(r).setTo(Scalar(255.0)); Core.bitwise_not(keep, keep); if (spare != null) keep.setTo(Scalar(0.0), spare); bw.setTo(Scalar(255.0), keep)
         val sub = bw.submat(r); val dark = b.mat(); Imgproc.threshold(sub, dark, 127.0, 255.0, Imgproc.THRESH_BINARY_INV)
         val labels = b.mat(); val stats = b.mat(); Imgproc.connectedComponentsWithStats(dark, labels, stats, b.mat(), 8, CvType.CV_32S)
         val ids = HashSet<Int>()
         for (strip in listOf(Rect(0, 0, r.width, 3), Rect(0, r.height - 3, r.width, 3), Rect(0, 0, 3, r.height), Rect(r.width - 3, 0, 3, r.height))) {
             val v = IntArray(strip.width * strip.height); labels.submat(strip).get(0, 0, v); v.forEach { if (it > 0) ids.add(it) }
+        }
+        // print that reaches over the rim does not hang on it, and print beside a hand is no speck
+        val print = HashSet<Int>()
+        if (spare != null) {
+            val part = spare.submat(r); val box = Imgproc.boundingRect(part)
+            val row = IntArray(box.width); val set = ByteArray(box.width)
+            for (y in box.y until box.y + box.height) { labels.get(y, box.x, row); part.get(y, box.x, set); for (x in 0 until box.width) if (set[x].toInt() != 0 && row[x] > 0) print.add(row[x]) }
+            ids.removeAll(print)
         }
         val hang = b.own(Cv.parts(labels, stats, ids)); sub.setTo(Scalar(255.0), hang)
         if (shade == null) return@bag
@@ -389,7 +752,7 @@ object Cut {
         val into = share(zone)
         // … and so does the dust: what is smaller than any printed mark (a third of a millimetre on a page of 14 cm)
         val dust = max(6, (r.width / DUST) * (r.width / DUST))
-        val specks = (1 until n).filter { it !in ids && (into[it] * 2 > size[it] || (shaded[it] * 2 > size[it] && (size[it] <= dust || size[it] >= most))) }
+        val specks = (1 until n).filter { it !in ids && it !in print && (into[it] * 2 > size[it] || (shaded[it] * 2 > size[it] && (size[it] <= dust || size[it] >= most))) }
         if (specks.isNotEmpty()) sub.setTo(Scalar(255.0), b.own(Cv.parts(labels, stats, specks)))
     }
 
@@ -446,6 +809,18 @@ object Cut {
         val out = Mat(h, w, clean.type(), Scalar(255.0))
         val x0 = max(c.cut[0], 0); val y0 = max(c.cut[1], 0); val x1 = min(c.cut[2], clean.cols()); val y1 = min(c.cut[3], clean.rows())
         if (x1 > x0 && y1 > y0) clean.submat(Rect(x0, y0, x1 - x0, y1 - y0)).copyTo(out.submat(Rect(x0 - c.cut[0], y0 - c.cut[1], x1 - x0, y1 - y0)))
+        if (c.blank) { out.setTo(Scalar(255.0)); return out }
+        // beside the print there is nothing but marks that were told from it ([lettered], [without]): they become paper
+        val beside = c.box
+        if (beside != null && c.how != HAND && c.how != WHOLE) {
+            val d = max(4, w / 100); val l = beside[0] - d - c.cut[0]; val r = beside[2] + d - c.cut[0]
+            if (l > 0) out.colRange(0, min(l, w)).setTo(Scalar(255.0))
+            if (r < w) out.colRange(max(r, 0), w).setTo(Scalar(255.0))
+        }
+        for (k in c.marks) {
+            val l = max(k[0] - c.cut[0], 0); val t = max(k[1] - c.cut[1], 0); val r = min(k[2] - c.cut[0], w); val u = min(k[3] - c.cut[1], h)
+            if (r > l && u > t) out.submat(Rect(l, t, r - l, u - t)).setTo(Scalar(255.0))
+        }
         if (c.leftOut) {
             val b = c.box
             if (b == null) out.setTo(Scalar(255.0)) else {

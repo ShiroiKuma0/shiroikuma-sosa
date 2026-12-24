@@ -404,7 +404,7 @@
     <string name="sk_role_cut_casing">手動の切り抜き: 枠の縁取り</string>
     <string name="sk_role_cut_shade">手動の切り抜き: 切り落とす部分</string>
     <string name="page_pane_title">ページ %1$d / %2$d</string>
-    <string name="page_cut">切り抜き</string>
+    <string name="page_cut">ページの切り抜き</string>
     <string name="page_cut_apply">適用</string>
     <string name="page_cut_auto">自動</string>
     <string name="page_cut_hint">枠の辺か角をドラッグして合わせます。枠の内側をドラッグすると枠全体が動きます。</string>
@@ -425,6 +425,10 @@
     <string name="book_remake">すべてのページを作り直す</string>
     <string name="page_full">全画面表示</string>
     <string name="page_full_exit">全画面表示を終了</string>
+    <string name="page_base">この大きさを本全体に使う</string>
+    <string name="page_base_auto">大きさを自動に戻す</string>
+    <string name="page_base_set">本の全ての文字ページをこのページの大きさに合わせて切り抜いています。本文がこれより大きいページは大きいままになります。</string>
+    <string name="page_base_auto_set">ページの大きさを、この本の標準的なページに合わせ直しています。</string>
     <string name="page_erase">消して紙にする</string>
     <string name="page_erase_hint">紙にしたい範囲を指でなぞって囲みます。文字のページでは白に、カラーページでは周りの色合いになります。</string>
     <string name="page_erase_back">最後の範囲を取り消す</string>
@@ -436,8 +440,8 @@
     <string name="shots_move">移動する（%1$d）</string>
     <string name="shots_move_hint">%1$d 枚を移動します。入れたい位置の次の写真をタップしてください。</string>
     <string name="shots_move_end">最後へ</string>
-    <string name="shot_outline">輪郭</string>
-    <string name="shot_outline_hand">輪郭（手動で設定済み）</string>
+    <string name="shot_outline">本の四隅</string>
+    <string name="shot_outline_hand">本の四隅（手動で設定済み）</string>
     <string name="shot_outline_hint">四隅を本の角に、中央の線を綴じ目に合わせてください。</string>
     <string name="shot_outline_one">1ページとして扱う</string>
     <string name="shot_outline_two">2ページとして扱う</string>
