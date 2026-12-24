@@ -38,6 +38,33 @@ object Texts {
     fun file(whole: File): File = File(whole.parentFile, whole.name.substringBefore('.') + ".text.json")
     /** Where the text given for the page of [whole] lies, if any is. */
     fun given(whole: File): File = File(File(whole.parentFile?.parentFile, "texts"), whole.name.substringBefore('.') + ".json")
+    /**
+     * Where the readings confirmed by hand for the page of [whole] lie (白い熊, 2026-12-24): the lines the reader doubted and
+     * that were looked at and found right, as `<shot>_<side>.sure.json` in the book's `texts/`. A confirmation belongs to
+     * what a line says, not to where it lies: the page stays one that is read, and a line that reads otherwise after a
+     * remake is doubted again. It falls with the shot, as the given text does.
+     */
+    fun sure(whole: File): File = File(File(whole.parentFile?.parentFile, "texts"), whole.name.substringBefore('.') + ".sure.json")
+    private fun confirmed(whole: File): Set<String> = runCatching {
+        val f = sure(whole); if (!f.isFile) return emptySet()
+        val all = JSONObject(f.readText()).optJSONArray("sure") ?: return emptySet()
+        (0 until all.length()).mapTo(HashSet()) { all.optString(it) }
+    }.getOrDefault(emptySet())
+
+    /**
+     * Says of [readings] — what the reader read of lines of the page — that they are right: such a line is not doubted any
+     * more ([DOUBT]), in the marks, in the review's filter, and in what makes a page one that reads badly. False where
+     * nothing new was said.
+     */
+    @Synchronized fun confirm(whole: File, readings: Collection<String>): Boolean = undoable(whole) {
+        runCatching {
+            val was = confirmed(whole); val now = was + readings.filter { it.isNotBlank() }
+            if (now.size == was.size) return@runCatching false
+            val to = sure(whole); to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new")
+            tmp.writeText(JSONObject().put("sure", JSONArray(now.sorted())).toString()); tmp.renameTo(to)
+        }.getOrDefault(false)
+    }
+
     /** The text in force for the page: the given one, else what was read. */
     private fun source(whole: File): File = given(whole).takeIf { it.isFile } ?: file(whole)
 
@@ -78,7 +105,7 @@ object Texts {
     class Yield : RuntimeException()
 
     /** What is kept of a page's reading: its language (a code, empty for a page without text), its lines, the time it took. */
-    class Kept(val language: String, val lines: Int, val ms: Long, val error: String, /** How many of its lines were corrected or removed by hand. */ val hand: Int = 0, /** How many of its lines the reader doubted ([DOUBT]) and no hand has corrected. */ val doubt: Int = 0) {
+    class Kept(val language: String, val lines: Int, val ms: Long, val error: String, /** How many of its lines were corrected or removed by hand. */ val hand: Int = 0, /** How many of its lines the reader doubted ([DOUBT]) and no hand has corrected or confirmed ([confirm]). */ val doubt: Int = 0) {
         /**
          * The page reads badly (白い熊, 2026-12-21): the reader doubted [BAD] in 100 of its lines or more. Over the test books
          * an ordinary page has 5 to 16 in 100 doubted, a page that stood up steeply in its shot, or was soft, 44 to 63. The
@@ -91,40 +118,44 @@ object Texts {
     private val bads = HashMap<String, Pair<Long, Boolean>>()
     /** Whether the page of [whole] reads badly ([Kept.bad]); remembered until its text changes. */
     @Synchronized fun bad(whole: File): Boolean {
-        val f = source(whole); val at = f.lastModified()
+        val f = source(whole); val at = f.lastModified() * 31 + sure(whole).let { it.lastModified() + it.length() }
         bads[f.path]?.takeIf { it.first == at }?.let { return it.second }
         return (kept(whole)?.bad == true).also { bads[f.path] = at to it }
     }
 
     // ---- taking back what was done to a page's text by hand
-    private val undo = HashMap<String, ArrayList<String>>()
+    private val undo = HashMap<String, ArrayList<Pair<String, String>>>()
     private fun undoKey(whole: File) = "${whole.path}:${whole.length()}:${whole.lastModified()}"
-    /** Remembers the page's given text as it stands — [NONE_GIVEN] where it has none — before [change] changes it; nothing where [change] changed nothing. */
+    /**
+     * Remembers the page's given text and its confirmed readings as they stand — [NONE_GIVEN] where it has none — before
+     * [change] changes them; nothing where [change] changed nothing.
+     */
     private fun <T> undoable(whole: File, change: () -> T): T {
-        val f = given(whole); val before = if (f.isFile) f.readText() else NONE_GIVEN
+        fun now() = listOf(given(whole), sure(whole)).map { if (it.isFile) it.readText() else NONE_GIVEN }.let { it[0] to it[1] }
+        val before = now()
         val out = change()
-        val after = if (f.isFile) f.readText() else NONE_GIVEN
-        if (after != before) undo.getOrPut(undoKey(whole)) { ArrayList() }.let { it += before; if (it.size > 100) it.removeAt(0) }
+        if (now() != before) undo.getOrPut(undoKey(whole)) { ArrayList() }.let { it += before; if (it.size > 100) it.removeAt(0) }
         return out
     }
     private const val NONE_GIVEN = "\u0000"
-    /** How many steps of the page's text can be taken back ([back]): what was corrected, taken out, added or fitted by hand since the app was started. */
+    /** How many steps of the page's text can be taken back ([back]): what was corrected, taken out, added, fitted or confirmed by hand since the app was started. */
     @Synchronized fun steps(whole: File): Int = undo[undoKey(whole)]?.size ?: 0
     /** Takes the last change by hand to the page's text back. */
     @Synchronized fun back(whole: File): Boolean = runCatching {
         val all = undo[undoKey(whole)] ?: return false; val was = all.removeLastOrNull() ?: return false
-        val to = given(whole)
-        if (was == NONE_GIVEN) to.delete() else { to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(was); tmp.renameTo(to) }
+        for ((to, text) in listOf(given(whole) to was.first, sure(whole) to was.second)) {
+            if (text == NONE_GIVEN) to.delete() else { to.parentFile?.mkdirs(); val tmp = File(to.parentFile, to.name + ".new"); tmp.writeText(text); tmp.renameTo(to) }
+        }
         true
     }.getOrDefault(false)
 
     fun kept(whole: File): Kept? = runCatching {
         val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines")
-        var there = 0; var hand = 0; var doubt = 0
+        var there = 0; var hand = 0; var doubt = 0; val ok = confirmed(whole)
         for (i in 0 until (all?.length() ?: 0)) {
             val l = all!!.optJSONObject(i) ?: continue
             if (!l.optBoolean("x")) there++; if (l.optBoolean("x") || l.has("o") || l.has("n") || l.has("p")) hand++
-            if (!l.optBoolean("x") && !l.has("o") && !l.has("n") && l.optDouble("s", 1.0) < DOUBT) doubt++
+            if (!l.optBoolean("x") && !l.has("o") && !l.has("n") && l.optDouble("s", 1.0) < DOUBT && l.optString("t") !in ok) doubt++
         }
         Kept(o.optString("language"), there, o.optLong("ms"), o.optString("error"), hand, doubt)
     }.getOrNull()
@@ -132,17 +163,17 @@ object Texts {
     /**
      * A line as the correcting by hand sees it: what it says now ([text]) and what was read ([read]), its four corners in
      * the picture it was read on — the whole picture turned by [Lines.turn] quarters —, whether it runs downwards, how sure
-     * the reader was of it (1 where that is not known), and whether it is taken out of the text ([gone]).
+     * the reader was of it (1 where that is not known, or its reading was confirmed by hand), and whether it is taken out of the text ([gone]).
      */
     class Line(val text: String, val read: String, val quad: DoubleArray, val upright: Boolean, val sure: Double, val gone: Boolean)
     class Lines(val turn: Int, val width: Int, val height: Int, val lines: List<Line>)
 
     /** The lines of the text in force for the page of [whole]; null where there is none. */
     fun lines(whole: File): Lines? = runCatching {
-        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return null
+        val o = JSONObject(source(whole).readText()); val all = o.optJSONArray("lines") ?: return null; val ok = confirmed(whole)
         Lines(o.optInt("turn") % 4, o.optInt("width"), o.optInt("height"), (0 until all.length()).map { i ->
-            val l = all.getJSONObject(i); val q = l.optJSONArray("q")
-            Line(l.optString("t"), if (l.has("o")) l.optString("o") else l.optString("t"), DoubleArray(8) { q?.optDouble(it) ?: 0.0 }, l.optBoolean("u"), l.optDouble("s", 1.0), l.optBoolean("x"))
+            val l = all.getJSONObject(i); val q = l.optJSONArray("q"); val read = if (l.has("o")) l.optString("o") else l.optString("t")
+            Line(l.optString("t"), read, DoubleArray(8) { q?.optDouble(it) ?: 0.0 }, l.optBoolean("u"), if (read in ok) 1.0 else l.optDouble("s", 1.0), l.optBoolean("x"))
         })
     }.getOrNull()
 
@@ -253,8 +284,8 @@ object Texts {
         keepGiven(whole, o, all)
     }.getOrDefault(false)
 
-    /** Throws away the text given for the page — corrected by hand, or come with a PDF: the page is one that is read again. */
-    @Synchronized fun forget(whole: File) { given(whole).delete(); undo.remove(undoKey(whole)) }
+    /** Throws away the text given for the page — corrected by hand, or come with a PDF — and the readings confirmed: the page is one that is read again. */
+    @Synchronized fun forget(whole: File) { given(whole).delete(); sure(whole).delete(); undo.remove(undoKey(whole)) }
 
     /** Reads the page of [whole] and keeps what it says. A page that cannot be read is kept as such, so that it is not tried for ever. */
     fun read(reader: Reader, whole: File, turn: Int, tag: String, breath: () -> Unit = { Breath.take() }): Kept {
@@ -291,7 +322,22 @@ object Texts {
      * A line as it lies in the finished page ([said]), with its place among the page's lines ([index], as [lines] and
      * [correct] count), what was read of it, how sure the reader was, and whether it is taken out of the text.
      */
-    class Placed(val index: Int, val said: shiroikuma.sosa.export.Export.Said, val read: String, val sure: Double, val gone: Boolean, /** Added or moved by hand. */ val laid: Boolean = false)
+    class Placed(val index: Int, val said: shiroikuma.sosa.export.Export.Said, val read: String, val sure: Double, val gone: Boolean, /** Added or moved by hand. */ val laid: Boolean = false) {
+        /** The line carries the mark of a doubted reading: it stands as it was read, and the reader was not sure of it. */
+        val doubted: Boolean get() = !gone && !laid && said.text == read && sure < DOUBT
+    }
+
+    private val marked = HashMap<String, Pair<String, Int>>()
+    /**
+     * How many lines of the finished page carry the mark of a doubted reading ([Placed.doubted]) — the lines the review's
+     * filter goes by. Remembered until the page's text, its confirmed readings, its cut or what is set for it changes.
+     */
+    @Synchronized fun marks(whole: File, p: shiroikuma.sosa.process.PageRecord, fix: Fix?, tag: String): Int {
+        val sign = listOf(whole, file(whole), given(whole), sure(whole)).joinToString(":") { "${it.lastModified()}.${it.length()}" } +
+            ":${p.cut?.contentToString()}:${p.kept?.contentToString()}:${p.leftOut}:${p.colour}:${fix?.turn}:${fix?.tilt}:${fix?.erase?.joinToString { it.contentToString() }}:$tag"
+        marked[whole.path]?.takeIf { it.first == sign }?.let { return it.second }
+        return placed(whole, p, fix, tag).count { it.doubted }.also { marked[whole.path] = sign to it }
+    }
 
     /** One line of the page's text set by hand: what it says now, and whether it is taken out. See [correct]. */
     fun set(whole: File, index: Int, text: String, gone: Boolean): Boolean {
@@ -313,7 +359,7 @@ object Texts {
         if (p.colour) { val x0 = cut[0].coerceIn(0, w - 1); val y0 = cut[1].coerceIn(0, h - 1); cut = intArrayOf(x0, y0, x0 + (cut[2] - x0).coerceIn(1, w - x0), y0 + (cut[3] - y0).coerceIn(1, h - y0)) }
         val cw = (cut[2] - cut[0]).coerceAtLeast(1).toDouble(); val ch = (cut[3] - cut[1]).coerceAtLeast(1).toDouble()
         val angle = Math.toRadians(-(fix?.tilt ?: 0) / 10.0); val ca = Math.cos(angle); val sa = Math.sin(angle); val cx = w / 2.0; val cy = h / 2.0
-        val kept = p.kept.takeIf { p.leftOut }
+        val kept = p.kept.takeIf { p.leftOut }; val ok = confirmed(whole)
         val out = ArrayList<Placed>()
         for (i in 0 until lines.length()) {
             val l = lines.optJSONObject(i) ?: continue; val q = l.optJSONArray("q")?.takeIf { it.length() == 8 } ?: continue
@@ -335,7 +381,8 @@ object Texts {
             if (mx < cut[0] || mx > cut[2] || my < cut[1] || my > cut[3]) continue
             if (kept != null && (my < kept[1] || my > kept[3])) continue
             if (fix?.erase?.any { ux >= it[0] && ux <= it[2] && uy >= it[1] && uy <= it[3] } == true) continue
-            out += Placed(i, shiroikuma.sosa.export.Export.Said(quad, l.optBoolean("u"), l.optString("t")), if (l.has("o")) l.optString("o") else l.optString("t"), l.optDouble("s", 1.0), l.optBoolean("x"), l.has("n") || l.has("p"))
+            val read = if (l.has("o")) l.optString("o") else l.optString("t")
+            out += Placed(i, shiroikuma.sosa.export.Export.Said(quad, l.optBoolean("u"), l.optString("t")), read, if (read in ok) 1.0 else l.optDouble("s", 1.0), l.optBoolean("x"), l.has("n") || l.has("p"))
         }
         out
     }.getOrDefault(emptyList())

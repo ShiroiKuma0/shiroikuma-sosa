@@ -415,4 +415,46 @@ class ExportTest {
         assertTrue(T.correct(whole, listOf("came with it"), emptySet())); assertTrue(T.given(whole).isFile); assertEquals(listOf("came with it"), said())
         T.forget(whole); assertEquals(listOf("matehes", "a speck", "right"), said())
     }
+    @Test fun pagesOfOneBookHaveOneSizeOnPaperHoweverLargeTheBookStoodInTheShot() {
+        val E = shiroikuma.sosa.export.Export
+        // the cut is a share of the page: 0.9 of its height high, whatever the height
+        val heights = listOf(2241, 2451, 2614, 2742, 2997, 3229); val usual = E.usual(heights.dropLast(1))
+        assertEquals(2614, usual)
+        val onPaper = heights.map { h -> 0.9 * h * 72 / E.fineness(h, usual) }
+        onPaper.forEach { assertEquals(onPaper[2], it, 1e-9) }
+        assertEquals(E.FINE, E.fineness(usual, usual), 0.0)
+        // nothing to go by: the usual fineness; and never beyond half or three times it
+        assertEquals(E.FINE, E.fineness(0, usual), 0.0); assertEquals(E.FINE, E.fineness(2000, 0), 0.0); assertEquals(0, E.usual(emptyList()))
+        assertEquals(E.FINE * 3, E.fineness(10 * usual, usual), 0.0); assertEquals(E.FINE * 0.5, E.fineness(usual / 10, usual), 0.0)
+    }
+    @Test
+    fun aDoubtedReadingConfirmedByHandLosesItsMarkAndCanBeTakenBack() {
+        val T = shiroikuma.sosa.work.Texts
+        val dir = java.nio.file.Files.createTempDirectory("sure").toFile(); val work = java.io.File(dir, "work").apply { mkdirs() }
+        val whole = java.io.File(work, "0001_L.bw.png").also { it.writeBytes(ByteArray(10)) }
+        fun line(t: String, y: Int, s: Double) = org.json.JSONObject().put("t", t).put("s", s).put("u", false).put("q", org.json.JSONArray(listOf(100, y, 500, y, 500, y + 60, 100, y + 60)))
+        fun read(first: String) = T.file(whole).writeText(org.json.JSONObject().put("of", T.mark(whole, 0, "")).put("turn", 0).put("width", 1000).put("height", 2000).put("language", "en")
+            .put("lines", org.json.JSONArray().put(line(first, 200, 0.95)).put(line("sure of this", 400, 0.99)).put(line("far away.", 600, 0.9)).put(line("outside the cut", 1800, 0.5))).toString())
+        read("doubted")
+        // the cut leaves the last line out: it carries no mark on the page
+        val page = shiroikuma.sosa.process.PageRecord("L", intArrayOf(0, 0, 1, 1), 0.0, done = true, cut = intArrayOf(0, 0, 1000, 1500))
+        fun marked() = T.placed(whole, page, null, "").filter { it.doubted }.map { it.read }
+        assertEquals(listOf("doubted", "far away."), marked()); assertEquals(2, T.marks(whole, page, null, "")); assertEquals(3, T.kept(whole)!!.doubt)
+        // one line confirmed: its mark is gone, the page is still one that is read, and nothing is given
+        assertTrue(T.confirm(whole, listOf("far away.")))
+        assertEquals(listOf("doubted"), marked()); assertEquals(1, T.marks(whole, page, null, "")); assertEquals(2, T.kept(whole)!!.doubt)
+        assertTrue(!T.given(whole).exists()); assertTrue(T.sure(whole).isFile); assertEquals(1.0, T.lines(whole)!!.lines[2].sure, 0.0)
+        assertTrue(!T.confirm(whole, listOf("far away."))); assertEquals(1, T.steps(whole))
+        // the whole page confirmed, and taken back step by step
+        assertTrue(T.confirm(whole, marked())); assertEquals(0, T.marks(whole, page, null, "")); assertEquals(2, T.steps(whole))
+        assertTrue(T.back(whole)); assertEquals(listOf("doubted"), marked())
+        // a correction by hand and a confirmation stand side by side; a line corrected carries the hand's mark, not the doubt's
+        assertTrue(T.correct(whole, listOf("Doubted", "sure of this", "far away.", "outside the cut"), emptySet())); assertEquals(emptyList<String>(), marked())
+        assertTrue(T.back(whole)); assertEquals(listOf("doubted"), marked())
+        // read anew after a remake: the same reading stays confirmed, another one is doubted again
+        read("doubtful"); assertEquals(listOf("doubtful"), marked())
+        assertTrue(T.back(whole)); assertTrue(!T.sure(whole).exists()); assertEquals(listOf("doubtful", "far away."), marked())
+        // "Read the text again" throws the confirmations away with everything else
+        assertTrue(T.confirm(whole, marked())); T.forget(whole); assertTrue(!T.sure(whole).exists()); assertEquals(0, T.steps(whole))
+    }
 }

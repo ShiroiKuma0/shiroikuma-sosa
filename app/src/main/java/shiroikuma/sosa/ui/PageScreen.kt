@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Rotate90DegreesCw
@@ -122,7 +123,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     val page = pages.getOrNull(index)
     if (book == null || page == null) { Box(modifier); return }
     // Where the review is narrowed, the page's view steps from one page that passes to the next.
-    val passing = remember(pages, book.shots, Review.kind, Review.only) { Review.passing(book, pages) }
+    val passing = remember(pages, book.shots, book.language, Review.kind, Review.only, Processor.read) { Review.passing(book, pages) }
     fun beside(step: Int): Int? = if (step > 0) passing.firstOrNull { it > index } else passing.lastOrNull { it < index }
     val context = LocalContext.current
     val file = page.file
@@ -252,6 +253,13 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         picked = -1
         scope.launch { withContext(Dispatchers.IO) { Texts.back(of) }; Processor.texts() }
     }
+    // “Text is right” (白い熊, 2026-12-24): the readings looked at and found right lose the mark of a doubted line
+    fun sure(readings: List<String>) {
+        val of = whole ?: return
+        if (readings.isEmpty()) return
+        keep()
+        scope.launch { withContext(Dispatchers.IO) { Texts.confirm(of, readings) }; Processor.texts() }
+    }
     BackHandler(enabled = line >= 0) { keep() }
     if (forgetting && whole != null) shiroikuma.sosa.sk.SkDialog(
         onDismiss = { forgetting = false }, title = stringResource(R.string.text_read_again_title), icon = Icons.Rounded.RestartAlt, warns = true,
@@ -319,7 +327,7 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                                 val q = moved; val fix = page.fix; val index = chosen.index
                                 if (q != null) scope.launch { withContext(Dispatchers.IO) { Texts.move(whole, p, fix, index, q) }; Processor.texts() }
                             }
-                            LineLabel(chosen, at) { open(chosen) }
+                            LineLabel(chosen, at, onSure = if (chosen.doubted) { { sure(listOf(chosen.read)) } } else null) { open(chosen) }
                         }
                         inBox?.let { l ->
                             if (Full.on) {
@@ -406,8 +414,9 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
             if (!p.colour || !grey) pill("page_as_grey") { SkPill(stringResource(R.string.page_as_grey), icon = Icons.Rounded.FilterBAndW, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { if (p.colour) it.copy(kind = Fix.GREY) else it.copy(kind = Fix.GREY, cut = null, whole = false, tilt = 0) } } }
             if (!p.colour || grey) pill("page_as_colour") { SkPill(stringResource(R.string.page_as_colour), icon = Icons.Rounded.Palette, iconTint = SkUi.color(SkRole.ICON_SHARE)) { set { if (p.colour) it.copy(kind = Fix.COLOUR) else it.copy(kind = Fix.COLOUR, cut = null, whole = false, tilt = 0) } } }
             if (placed.isNotEmpty()) pill("page_text_review") { SkPill(stringResource(R.string.page_text_review), opens = true, icon = Icons.Rounded.TextFields, iconTint = SkUi.color(SkRole.PAGE_HAND)) { begin(3) } }
+            if (placed.any { it.doubted }) pill("page_text_sure") { SkPill(stringResource(R.string.page_text_sure), icon = Icons.Rounded.DoneAll, iconTint = SkUi.color(SkRole.PAGE_HAND)) { sure(placed.filter { it.doubted }.map { it.read }) } }
             // a text set by hand, or come with a PDF, can be thrown away for the page to be read anew
-            if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile }) pill("page_text_again") { SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true } }
+            if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile || Texts.sure(whole).isFile }) pill("page_text_again") { SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true } }
             pill("page_language") { SkPill(stringResource(R.string.page_language), opens = true, icon = Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { asking = true } }
             if (page.out) pill("page_out") { SkPill(stringResource(R.string.page_take_in), icon = Icons.Rounded.Visibility, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = false) } } }
             else pill("page_out") { SkPill(stringResource(R.string.page_leave_out), icon = Icons.Rounded.VisibilityOff, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = true) } } }
@@ -483,6 +492,10 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
                     SkPill(stringResource(R.string.shot_next), icon = Icons.AutoMirrored.Rounded.ArrowForward, enabled = beside(1) != null) { keep(); beside(1)?.let(onIndex) }
                 }
             }
+                // “Text is right” over the lower left corner, while a line of the page still carries the mark of a doubted reading
+                if (line < 0 && placed.any { it.doubted }) Box(Modifier.align(Alignment.BottomStart).navigationBarsPadding().imePadding().padding(start = 12.dp, bottom = 60.dp).background(SkUi.color(SkRole.GROUND), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
+                    SkPill(stringResource(R.string.page_text_sure), icon = Icons.Rounded.DoneAll) { sure(placed.filter { it.doubted }.map { it.read }) }
+                }
                 // over the lower right corner of the text, above the row of the pages and clear of the keyboard
                 if (steps > 0 || line >= 0) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().imePadding().padding(end = 12.dp, bottom = 60.dp).background(SkUi.color(SkRole.GROUND), androidx.compose.foundation.shape.RoundedCornerShape(50))) {
                     SkPill(stringResource(R.string.text_undo), icon = Icons.AutoMirrored.Rounded.Undo) { undo() }
@@ -546,4 +559,4 @@ fun ToneScales(look: Fix, text: Boolean, grey: Boolean, all: Boolean = false, on
 }
 
 /** The pills of a page, in the order they stand in before any is moved. */
-private val PAGE_PILLS = listOf("page_cut", "page_base", "page_base_auto", "page_erase", "page_tones", "page_turn_left", "page_turn", "page_as_text", "page_as_grey", "page_as_colour", "page_text_review", "page_text_again", "page_language", "page_out", "page_auto", "shot_retake", "shot_outline", "shot_outline_one", "shot_outline_two", "page_retake_both")
+private val PAGE_PILLS = listOf("page_cut", "page_base", "page_base_auto", "page_erase", "page_tones", "page_turn_left", "page_turn", "page_as_text", "page_as_grey", "page_as_colour", "page_text_review", "page_text_sure", "page_text_again", "page_language", "page_out", "page_auto", "shot_retake", "shot_outline", "shot_outline_one", "shot_outline_two", "page_retake_both")

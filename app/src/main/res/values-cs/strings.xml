@@ -596,6 +596,10 @@
     <string name="page_bad_mark">Špatně čitelná</string>
     <string name="filter_only_bad">Špatně čitelné</string>
     <string name="filter_note_bad">Stránky, u nichž si čtení nebylo jisté u 40 % řádků a více.</string>
+    <string name="filter_only_doubted">Nejisté řádky</string>
+    <string name="filter_note_doubted">Stránky s řádkem, u něhož si čtení nebylo jisté a který ještě nebyl potvrzen.</string>
+    <string name="text_sure">Potvrdit řádek</string>
+    <string name="page_text_sure">Potvrdit text</string>
     <string name="text_undo">Vrátit zpět</string>
     <string name="page_language">Jazyk</string>
     <string name="pages_language">Jazyk (%1$d)</string>

@@ -601,6 +601,10 @@
     <string name="page_bad_mark">Reads badly</string>
     <string name="filter_only_bad">Reads badly</string>
     <string name="filter_note_bad">Pages of whose lines the reader doubted 40 in 100 or more.</string>
+    <string name="filter_only_doubted">Doubted lines</string>
+    <string name="filter_note_doubted">Pages with a line the reader was not sure of, not yet confirmed.</string>
+    <string name="text_sure">This line reads right</string>
+    <string name="page_text_sure">Text is right</string>
     <string name="text_undo">Undo</string>
     <string name="page_language">Language</string>
     <string name="pages_language">Language (%1$d)</string>

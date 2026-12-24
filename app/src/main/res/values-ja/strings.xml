@@ -596,6 +596,10 @@
     <string name="page_bad_mark">読みにくい</string>
     <string name="filter_only_bad">読みにくい</string>
     <string name="filter_note_bad">読み取りに自信のない行が4割以上あるページ。</string>
+    <string name="filter_only_doubted">自信のない行</string>
+    <string name="filter_note_doubted">読み取りに自信のない行があり、まだ確認していないページ。</string>
+    <string name="text_sure">この行は正しい</string>
+    <string name="page_text_sure">文字は正しい</string>
     <string name="text_undo">元に戻す</string>
     <string name="page_language">言語</string>
     <string name="pages_language">言語（%1$d）</string>

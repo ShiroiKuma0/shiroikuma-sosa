@@ -22,7 +22,7 @@ import kotlin.math.roundToInt
 object Export {
     /**
      * One page that goes into the book: its picture as the pages were made, whether it is black-and-white print, and how fine
-     * the picture is, in points an inch ([density]) — [FINE] for a page made from a shot, its own for a page that came out of
+     * the picture is, in points an inch ([density]) — [fineness] for a page made from a shot, its own for a page that came out of
      * a PDF. The fineness says how large the page is on paper.
      */
     class Page(val file: File, val text: Boolean, val density: Double = FINE, val said: List<Said> = emptyList())
@@ -70,6 +70,18 @@ object Export {
 
     /** A page made from a shot is taken to be this fine, in points an inch: a page of a book then comes out near its true size. */
     const val FINE = 300.0
+
+    /**
+     * How fine a page made from a shot is, whose page stands [high] points high where the book's usual page stands [usual].
+     * A page has as many points as the book stood large in its shot — the phone held higher or lower, one page taken again by
+     * itself filling the shot —, and the book's cut is a share of the page: taken as [FINE] each, the pages of one book came
+     * out between 100 and 147 mm wide (白い熊's "Antická atletika", 2026-12-24). So a page is as much finer as it is higher,
+     * and comes out at the book's size on paper; its picture stays as it is.
+     */
+    fun fineness(high: Int, usual: Int): Double = if (high <= 0 || usual <= 0) FINE else (FINE * high / usual).coerceIn(FINE * 0.5, FINE * 3)
+
+    /** The usual height of a book's pages: the middle one; 0 where there is none. */
+    fun usual(heights: List<Int>): Int = heights.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0 else it[it.size / 2] }
 
     /** A page that would keep this share of its size or more is not reduced at all: so little is not worth a second pass over the picture. */
     private const val NEARLY = 0.9

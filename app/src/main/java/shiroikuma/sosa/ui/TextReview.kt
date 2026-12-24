@@ -183,20 +183,20 @@ fun TextReview(
                     val top = minOf(q[1], q[3], q[5], q[7]) * ph * s + off.y; val bottom = maxOf(q[1], q[3], q[5], q[7]) * ph * s + off.y
                     if (bottom < 0 || top > size.height || right < 0 || left > size.width || l.said.text.isEmpty() || l.index == open) continue
                     val colour = if (l.gone) faint else ink; val struck = if (l.gone) TextDecoration.LineThrough else null
-                    val mark = when { l.gone || l.laid || l.said.text != l.read -> hand; l.sure < Texts.DOUBT -> doubt; else -> null }
+                    val mark = when { l.gone || l.laid || l.said.text != l.read -> hand; l.doubted -> doubt; else -> null }
                     if (l.said.upright) {
                         // a line that runs downwards: its letters one under the other, over the line's whole length
                         val letters = l.said.text.length; val each = (bottom - top) / letters; val letter = minOf((right - left) * 0.72f, each * 0.95f).coerceAtLeast(3f)
                         val laid = measurer.measure(l.said.text.toList().joinToString("\n"), TextStyle(color = colour, fontSize = letter.toSp(), lineHeight = each.toSp(), textDecoration = struck))
                         drawText(laid, topLeft = Offset(left + ((right - left) - laid.size.width) / 2f, top))
-                        if (mark != null) drawLine(mark, Offset(left, top - 4.dp.toPx()), Offset(right, top - 4.dp.toPx()), 3.dp.toPx())
+                        if (mark != null) lineMark(mark, frame, Offset(left, top - MARK_OFF.dp.toPx()), Offset(right, top - MARK_OFF.dp.toPx()))
                     } else {
                         // a line that runs along: as high as its print, and drawn out or pressed to its print's length
                         val letter = ((bottom - top) * 0.6f).coerceAtLeast(3f)
                         val laid = measurer.measure(l.said.text, TextStyle(color = colour, fontSize = letter.toSp(), textDecoration = struck), softWrap = false, maxLines = 1)
                         val stretch = if (laid.size.width > 0) ((right - left) / laid.size.width).coerceIn(0.5f, 1.6f) else 1f
                         withTransform({ translate(left, top + ((bottom - top) - laid.size.height) / 2f); scale(stretch, 1f, Offset.Zero) }) { drawText(laid) }
-                        if (mark != null) drawLine(mark, Offset(left - 5.dp.toPx(), top), Offset(left - 5.dp.toPx(), bottom), 3.dp.toPx())
+                        if (mark != null) lineMark(mark, frame, Offset(left - MARK_OFF.dp.toPx(), top), Offset(left - MARK_OFF.dp.toPx(), bottom))
                     }
                 }
             }

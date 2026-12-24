@@ -58,20 +58,35 @@ import shiroikuma.sosa.sk.SkUi
 import shiroikuma.sosa.work.Texts
 
 /**
+ * The mark of a line, from [from] to [to]: a bar in two tones (白い熊, 2026-12-24) — a core in [core], the frame's yellow,
+ * with a border in [colour] round it, which says what the mark is of. A bar in one colour blends into a page of that
+ * colour: the red mark of a doubted line was not seen on a red cover. Of the two, one always stands out.
+ */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.lineMark(colour: androidx.compose.ui.graphics.Color, core: androidx.compose.ui.graphics.Color, from: Offset, to: Offset) {
+    val edge = 2.dp.toPx(); val way = to - from; val long = way.getDistance()
+    val out = if (long > 0f) way / long * edge else Offset.Zero
+    drawLine(colour, from - out, to + out, MARK_CORE.dp.toPx() + 2 * edge)
+    drawLine(core, from, to, MARK_CORE.dp.toPx())
+}
+private const val MARK_CORE = 3
+/** How far a line's mark stands from the line, from its middle: clear of the print by its border and a little more. */
+internal const val MARK_OFF = 8
+
+/**
  * The marks of a page's lines, over the page: a short bar before a line the reader doubted, and before one that was
  * corrected or taken out by hand — at its left end, or over its top where it runs downwards. [at] leads from a place in
  * the page, in shares, to the screen.
  */
 @Composable
 fun LineMarks(lines: List<Texts.Placed>, at: (Float, Float) -> Offset) {
-    val doubt = SkUi.color(SkRole.SHOT_BLURRED); val hand = SkUi.color(SkRole.PAGE_HAND)
+    val doubt = SkUi.color(SkRole.SHOT_BLURRED); val hand = SkUi.color(SkRole.PAGE_HAND); val core = SkUi.color(SkRole.FIELD_FRAME)
     Canvas(Modifier.fillMaxSize()) {
-        val off = 5.dp.toPx(); val thick = 3.dp.toPx()
+        val off = MARK_OFF.dp.toPx()
         for (l in lines) {
-            val colour = when { l.gone || l.laid || l.said.text != l.read -> hand; l.sure < Texts.DOUBT -> doubt; else -> continue }
+            val colour = when { l.gone || l.laid || l.said.text != l.read -> hand; l.doubted -> doubt; else -> continue }
             val q = l.said.quad
-            if (l.said.upright) { val a = at(q[0], q[1]); val b = at(q[2], q[3]); drawLine(colour, Offset(a.x, a.y - off), Offset(b.x, b.y - off), thick) }
-            else { val a = at(q[0], q[1]); val b = at(q[6], q[7]); drawLine(colour, Offset(a.x - off, a.y), Offset(b.x - off, b.y), thick) }
+            if (l.said.upright) { val a = at(q[0], q[1]); val b = at(q[2], q[3]); lineMark(colour, core, Offset(a.x, a.y - off), Offset(b.x, b.y - off)) }
+            else { val a = at(q[0], q[1]); val b = at(q[6], q[7]); lineMark(colour, core, Offset(a.x - off, a.y), Offset(b.x - off, b.y)) }
         }
     }
 }
@@ -130,10 +145,11 @@ private fun Modifier.byLine(upright: Boolean, left: Float, right: Float, top: Fl
 
 /**
  * The line [l] picked on the page: what it says, to be read against its print, in a label above it — beside it where it
- * runs downwards —, and a pencil that opens it for correcting ([onEdit]). Nothing here calls the keyboard.
+ * runs downwards —, and a pencil that opens it for correcting ([onEdit]). A line the reader doubted has a tick as well,
+ * which says that it reads right and takes its mark away ([onSure]). Nothing here calls the keyboard.
  */
 @Composable
-fun LineLabel(l: Texts.Placed, at: (Float, Float) -> Offset, onEdit: () -> Unit) {
+fun LineLabel(l: Texts.Placed, at: (Float, Float) -> Offset, onSure: (() -> Unit)? = null, onEdit: () -> Unit) {
     val q = l.said.quad; val corners = (0 until 4).map { at(q[2 * it], q[2 * it + 1]) }
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -147,6 +163,7 @@ fun LineLabel(l: Texts.Placed, at: (Float, Float) -> Offset, onEdit: () -> Unit)
             l.said.text.ifBlank { "—" }, color = SkUi.color(if (l.gone) SkRole.TEXT_NOTE else SkRole.FIELD_TEXT), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp,
             textDecoration = if (l.gone) TextDecoration.LineThrough else null, modifier = Modifier.weight(1f, fill = false),
         )
+        if (onSure != null) RoundButton(Icons.Rounded.Check, stringResource(R.string.text_sure), onClick = onSure)
         RoundButton(Icons.Rounded.Edit, stringResource(R.string.text_correct), onClick = onEdit)
     }
 }

@@ -1,5 +1,40 @@
 # 白い熊 走査 — changelog
 
+## 0.12.0+001 — 2026-12-24
+
+### 白い熊 走査
+
+- 0.12.0+001 (not seen on the device before the build; 白い熊, 2026-12-24):
+  - **The mark of a line is a bar in two tones**: a yellow core with a border in the mark's colour — red for a doubted
+    reading, the hand's colour for a line set by hand. The red bar alone was not seen on a red cover. The same bar stands in
+    “Review the text”.
+- 0.12.0+000 (not seen on the device before the build; 白い熊, 2026-12-24):
+  - **A filter for the pages with doubted lines.** “Doubted lines” in the review's filter head shows the pages that have at
+    least one line with the mark of a reading the reader was not sure of. It is the list of what is left to look at: a page
+    leaves it when its marks are confirmed or its lines corrected.
+  - **A reading that is right can be confirmed, and its mark goes.** On the whole screen the label of a picked line that
+    carries the mark has a tick beside the pencil. “Text is right” — a pill of the page, and at the lower left in “Review the
+    text” — confirms every marked line of the page at once.
+  - A confirmation belongs to what the line says: the page stays one that is read, and after its pages are made anew a line
+    that reads the same stays confirmed, while one that reads otherwise is marked again. It falls with a retake.
+  - “Undo” takes a confirmation back; “Read the text again” throws it away with everything else set by hand.
+  - Confirmed lines no longer count towards “Reads badly”.
+  - The confirmations travel in Export / Import with the books.
+
+## 0.11.2+000 — 2026-12-24
+
+### 白い熊 走査
+
+- 0.11.2+000 (checked on the PC, not seen on the device before the build; 白い熊, 2026-12-24):
+  - **The pages of a book have one size in the PDF.** A page has more or fewer points depending on how large the book stood
+    in its shot — the phone held higher or lower —, and every point counted as 1/300 inch: pages of one shape, cut alike,
+    came out between 100 and 147 mm wide in “Antická atletika”, between 98 and 196 mm in “Olympijský mýtus”. Each page is
+    now as fine as its page stands high against the book's usual page, and comes out at the book's size; no picture is
+    changed for it. Pages with a larger block, colour pages and covers keep a size of their own, to the same scale.
+  - A page taken again by itself comes out at the book's size again; since 0.9.0+000 it had come out larger wherever it
+    showed a strip of the facing page.
+  - Nothing is made anew: a book only needs exporting again.
+
 ## 0.11.1+000 — 2026-12-24
 
 ### 白い熊 走査

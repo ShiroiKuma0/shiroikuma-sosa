@@ -14,7 +14,7 @@ import shiroikuma.sosa.work.BookPage
  * shows the pages that pass; a page's own view steps from one of them to the next.
  */
 object Review {
-    const val BLURRED = "blurred"; const val HAND = "by-hand"; const val OUT = "out"; const val BAD = "reads-badly"
+    const val BLURRED = "blurred"; const val HAND = "by-hand"; const val OUT = "out"; const val BAD = "reads-badly"; const val DOUBTED = "doubted"
 
     private var book by mutableStateOf("")
     var kind by mutableStateOf<String?>(null)
@@ -31,6 +31,10 @@ object Review {
         OUT -> page.out
         // a page whose shot was taken again since is not one: what was read is of the old picture, until the new one is made
         BAD -> book.shots.firstOrNull { it.file == page.shot.shot }?.time == page.shot.time && shiroikuma.sosa.work.Processor.whole(book.id, page)?.let { shiroikuma.sosa.work.Texts.bad(it) } == true
+        // a page with a line that still carries the mark of a doubted reading (白い熊, 2026-12-24): the list of what is left to look at
+        DOUBTED -> book.shots.firstOrNull { it.file == page.shot.shot }?.time == page.shot.time && page.page?.takeIf { it.done }?.let { p ->
+            shiroikuma.sosa.work.Processor.whole(book.id, page)?.let { shiroikuma.sosa.work.Texts.marks(it, p, page.fix, shiroikuma.sosa.work.Texts.tag(book, page.fix)) > 0 }
+        } == true
         else -> false
     }
 

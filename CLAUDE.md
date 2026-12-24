@@ -242,8 +242,13 @@ In the user-visible text a scan project is a “book” (本).
   the page is then laid as that side of a spread, with the fold there (its record has one page, `L` or `R`, and a fold).
   The dark valley and the rim's dip that `Spread.fold` goes by are too faint there. A record made for another side than
   its shot's is made anew (`Processor.current`). `STRIP=1` in the harness prints where a strip is found.
-- **Such a page is finer, not larger** (`Exporter.pages`): it counts as 300 points an inch times its height over the
-  usual height of the book's spread pages. Its picture is never scaled.
+- **Every page made from a shot is as fine as its page is high** (0.11.2+000; `Export.fineness`, `Export.usual`, in
+  `Exporter.pages`): 300 points an inch times the height of its page's area over the usual height of the book's spread pages
+  that were not taken again by themselves. A page has as many points as the book stood large in its shot, and the cut is a
+  share of the page: counted as 300 each, the pages of one book — one shape, cut alike — came out 100 to 147 mm wide in the
+  PDF (白い熊's two books, 2026-12-24). Until then only a page taken again by itself was so counted, and since 0.9.0 only
+  where its record's side was `S`. A picture is never scaled for this. The harness's `EXPORT=1` does the same (`FLAT=1` for
+  300 each); after a change, read the sizes with `pdfinfo -l` and run the rounds with `ROUND=`.
 - **A retake never waits for its page** (0.9.0+002; 白い熊, 2026-12-23: “it should be like shooting regularly”): sharp, the
   screen closes at once, and the page is made and read behind it. 0.9.0+000 and +001 held the screen until the page was
   read (10 to 20 s) — do not bring that back. A page whose shot was taken again since its record was made is not one
@@ -458,7 +463,7 @@ In the user-visible text a scan project is a “book” (本).
   taken as they are and how many were drawn (`Importer.Outcome.drawn`) — for a PDF of this app's making, none is drawn.
 - **A quality of the export is a bound in points an inch, never a share** (`Export.Level`, `Export.keep`): a page at the
   bound or under it goes into the file as it is — print bit for bit, a JPEG byte for byte. A page made from a shot counts
-  as 300 points an inch; a page out of a PDF as fine as it came (`Shot.density`), with which it also keeps its size on
+  as 300 points an inch where its page is of the usual height (`Export.fineness`); a page out of a PDF as fine as it came (`Shot.density`), with which it also keeps its size on
   paper. So a book exported, taken in and exported again at the same quality is the same book: in +029 every round took
   the pictures down to three quarters again. After a change to the export or the import, run a PDF three times round with
   `ROUND=` and compare the pictures with `pdfimages -all` and `cmp`.
@@ -544,6 +549,19 @@ In the user-visible text a scan project is a “book” (本).
 - **A page that reads badly is told by its reading, never by its outline** (0.6.0+000; `Texts.Kept.bad`, `Texts.BAD`: 40
   in 100 lines doubted, of 8 lines or more; `Review.BAD`): over every test shot the outline of a page that stood up steeply
   measured like any other (side lengths, the fold's place), so a warning at the shot cannot be built from it.
+- **A doubted reading is confirmed by what it says** (0.12.0+000; 白い熊, 2026-12-24; `Texts.confirm`, `Texts.sure`, `Texts.marks`,
+  `Placed.doubted`; `Review.DOUBTED`): the readings found right lie in the book's `texts/` as `<shot>_<side>.sure.json`, apart
+  from the given text — the page stays one that is read, and after a remake a line that reads the same stays confirmed while
+  one that reads otherwise is doubted again. Never keep a confirmation in the given text: that would make more than half of a
+  book's pages given by hand, and such a page is never read again. A confirmed line counts as sure everywhere (`lines`,
+  `placed`, `kept`). The tick on a picked line's label confirms that line, “Text is right” (a pill of the page, and in “Review
+  the text”) the marked lines of the page as they lie within its cut; the filter “Doubted lines” goes by the same lines. It
+  goes through `undoable`, which remembers both files; “Read the text again” throws it away; it falls with the shot, by its
+  name. On 白い熊's two books 109 of 201 and 182 of 231 pages had a mark when this was built.
+- **A line's mark is a bar in two tones** (0.12.0+001; `ui/LineBox.kt`: `lineMark`, `MARK_OFF`): a core in the frame's yellow
+  with a border in the mark's colour — `SHOT_BLURRED` for a doubted reading, `PAGE_HAND` for a line set by hand. Never one
+  colour alone: the red bar of 0.12.0+000 was not seen on the red cover of 白い熊's book. `LineMarks` and the text half of
+  `TextReview` both draw it with `lineMark`.
 - **What is done by hand to a page's text can be taken back** (`Texts.back`, `Texts.steps`): `correct`, `add` and `move`
   each remember the given text as it stood (`Texts.undoable`), in memory, by the whole picture's name, size and time —
   a retake starts anew, “Read the text again” empties it. A new way of changing the given text goes through `undoable`.

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.SelectAll
@@ -212,7 +213,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     // What the review is narrowed to: the places of the pages that pass, and the head that sets it.
     Review.of(id)
     val passing = remember(pages, book.shots, Review.kind, Review.only, SkUi.size(SkSize.BLUR_SHARE), SkUi.size(SkSize.BLUR_EDGE), Processor.read) { Review.passing(book, pages) }
-    val head = rememberFilterHead("pages", listOf(Review.BLURRED, Review.BAD, Review.HAND, Review.OUT))
+    val head = rememberFilterHead("pages", listOf(Review.BLURRED, Review.BAD, Review.DOUBTED, Review.HAND, Review.OUT))
     /** Sets the same for every page in [keys], in one writing of the book. */
     fun setAll(keys: Set<String>, change: (BookPage, Fix) -> Fix) {
         val chosen = pages.filter { it.key in keys && it.page != null }
@@ -591,10 +592,11 @@ private fun PageFilters(book: shiroikuma.sosa.project.Project, pages: List<BookP
     val marks = listOf(
         Triple(Review.BLURRED, R.string.filter_only_blurred to R.string.filter_note_blurred, SkRole.SHOT_BLURRED to Icons.Rounded.BlurOn),
         Triple(Review.BAD, R.string.filter_only_bad to R.string.filter_note_bad, SkRole.SHOT_BLURRED to Icons.Rounded.ErrorOutline),
+        Triple(Review.DOUBTED, R.string.filter_only_doubted to R.string.filter_note_doubted, SkRole.SHOT_BLURRED to Icons.Rounded.QuestionMark),
         Triple(Review.HAND, R.string.filter_only_hand to R.string.filter_note_hand, SkRole.PAGE_HAND to Icons.Rounded.TouchApp),
         Triple(Review.OUT, R.string.filter_only_out to R.string.filter_note_out, SkRole.PAGE_OUT to Icons.Rounded.VisibilityOff),
     ).map { (key, words, look) ->
-        val count = remember(pages, book.shots, key, Processor.read) { pages.count { Review.has(it, key, book) } }
+        val count = remember(pages, book.shots, book.language, key, Processor.read) { pages.count { Review.has(it, key, book) } }
         FilterItem(key, stringResource(words.first), SkUi.color(look.first), look.second, count, on = key in only, note = stringResource(words.second)) { Review.only = if (key in Review.only) Review.only - key else Review.only + key }
     }
     val groups = listOf(
