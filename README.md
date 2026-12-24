@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.11.1+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.12.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -79,12 +79,17 @@ with it.
 - **A book's pages take the size of its usual pages.** A few wide ones no longer give the whole
   book wide margins; a page with a larger block grows by itself. “Use this size for the book”
   on any page sets the size by hand.
+- **One size on paper.** In the PDF every page of a book has the book's size, however high the
+  phone was held over each shot; no picture is scaled for it.
 - **Pages on tinted paper keep their colour**, where a few pages of a book stand out by their
   paper.
 - **A book's details travel in its PDF.** Title, author, tags, language, published, date and
   publisher, as Calibre keeps them: written into the exported file, read out of one taken in.
 - **The pills of a page stand where you put them.** Hold one and carry it; the others make
   room as it goes.
+- **A list of the lines to look at.** A line the reader was not sure of carries a mark; the filter
+  “Doubted lines” shows the pages that have one. A reading that is right is confirmed with a tick
+  — or the whole page with “Text is right” — and the page leaves the list.
 - **A page that reads badly says so.** Where the reader doubted much of a page, the page is
   marked in the review and can be filtered for — a page that stood up steeply, a soft one, a
   glare.
