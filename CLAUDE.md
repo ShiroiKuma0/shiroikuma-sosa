@@ -150,7 +150,7 @@ In the user-visible text a scan project is a “book” (本).
   never listed: `Processor.pages` is the one place that leaves them out, so the grid, the export, the reading and the
   deleting all go by it — never walk a record's pages for the book's pages anywhere else. A shot taken again whole keeps
   the side it gives (`ShotWriter.write`); deleting one of the two makes the other whole again (`Project.without`).
-  “Retake” on a page's pane does this for a page of a spread, “Retake both L and R pages” the retake of the whole shot;
+  “Retake” on a page's pane does this for a page of a spread, “Retake both pages” the retake of the whole shot;
   the capture screen is told the side (`CaptureScreen(side)`), and leads back to where it was asked from.
 - **A retake stays open while its shot is blurred or burnt out** (0.8.0+001; `CaptureScreen`: `retaken`, `armed`): the
   screen closes by itself only behind a shot that is neither; otherwise the next press replaces that same shot — for one
@@ -261,16 +261,29 @@ In the user-visible text a scan project is a “book” (本).
 - **Pages whose last reading was bad are read first** (0.9.0+004; `reading` in `Processor.run`): a page's old text
   stays beside its picture through a remake, and says so. A remake of a book of 131 shots is 3.5 minutes of making and
   about 11 of reading on the phone — the reading is what is waited for.
-- **The pills of a page are ordered by carrying them** (0.10.0+000; `ui/Pills.kt`: `OrderedPills`, `PillItem`,
-  `dropped`, `pillOrder`; `PAGE_PILLS` in `PageScreen.kt`): one set, “page”, its order in the app's preferences as
-  `pills_page`. A new pill of the page is added with `pill("<key>") { … }` and its key put into `PAGE_PILLS` where it
-  stands by default. While a pill is carried the pull-up rests (`PillCarry.on`, asked in `verticalDrag`).
-  The others make room while it floats (`live`; 白い熊, 2026-12-23): a pill is passed only once the carried one's middle
-  has crossed its middle — by the pill it lies over alone it would be sent back and forth.
-  A pill's gesture outlives the composition it was set up in: what it needs of the present — the order as it stands —
-  it asks through `rememberUpdatedState` (`standing`); 0.10.0+001 compared a drop with the order of the first moment.
+- **A page shows its picture, a foot, and the rest behind “More”** (0.13.0+000; 白い熊, 2026-12-26: for a lay user;
+  `PagePane` in `PageScreen.kt`): the foot holds what is wrong with the page in red (`warn`), the row previous · “All
+  pages” · next (`SignButton`; beside the grid the place “Page n / N” instead of the pill) and the pills of `FOOT_PILLS` —
+  trim, retake, the text — with “More”. “More” — or a drag upwards — lays the panel bare (`panel`; `PullUp` with `scroll`,
+  so that the panel scrolls under the finger): the other pills under the headings of `PANEL`, in a fixed order, and “About
+  this page” last. A new pill of the page is added with `pill("<key>") { … }` and its key put into `FOOT_PILLS` or under a
+  heading of `PANEL`; a choice of several is one `Segments`. Never a column of all pills under the picture again: in
+  0.12.0+001 thirteen pills took the folded screen's whole height, the picture had none and the row of previous and next
+  fell off. The order by carrying of 0.10.0 (`ui/Pills.kt`, `pills_page`) is gone on 白い熊's word.
+- **Pages that read badly and blurred pages are always in sight** (0.13.0+000; 白い熊, 2026-12-26; `Attention` in
+  `Common.kt`): two pills, “Reads badly: N” first and “Blurred: N” second, red, bold and thickly framed while there is
+  such a page, dim otherwise. Above the grid of pages a tap narrows the review to them (`Review.only`) and a second tap
+  takes that back; at the head of a page's own screen a tap goes to the next such page, round to the first.
+- **The pill that makes pages shows only while shots are owed their pages** (0.13.0+000; `Processor.owed`), and says how
+  many; while a run is on it carries the step and opens the dialog. Never a pill that does nothing when pressed. “Cut the
+  pages again” and “Make all pages again” are in the book's ⋮ menu, where every switch has a line that says what it does
+  (`SkMenuNote`).
+- **A long press on a book's ⋮ opens the UI page** (0.13.0+000; 白い熊, 2026-12-26), and the way back leads to that book
+  (`uiFrom` in `MainActivity`).
+- **A page's cell names its cut only where it is not the usual one** (0.13.0+000; `PageCell`): the label's ground covered
+  the foot of nearly every page.
 - **What a book says of itself in its file** (0.9.0+002; `export/Tags`, `Xmp`; `Project.tags`, `tongue`, `published`,
-  `added`, `publisher`; `ui/DetailsDialog`, “Book details” in a book's menus): title (the book's name), author, tags,
+  `added`, `publisher`; `ui/DetailsDialog`, “Title, author, tags” — a pill of the book and a row of its menus; the author stands under the book's title): title (the book's name), author, tags,
   language, published, date, publisher, as Calibre keeps them. `Pdf` writes them as a block of XMP — Dublin Core, and
   `calibre:timestamp` for the date — and the plain title, author and keywords; `PdfPeek` reads the block where it lies
   plain, and the import sets them (`Importer.start`). An empty language follows the language the text is read in, an

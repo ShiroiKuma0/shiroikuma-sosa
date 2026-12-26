@@ -333,20 +333,4 @@ class CaptureLayoutTest {
         val read = shiroikuma.sosa.export.Xmp.read(calibre)
         assertEquals("A B & C D", read.author); assertEquals("2026-12-20", read.published); assertEquals("2026-12-20", read.date); assertEquals("", read.publisher)
     }
-
-    @Test fun aCarriedPillStandsWhereItWasDropped() {
-        fun r(x: Float, y: Float) = androidx.compose.ui.geometry.Rect(x, y, x + 100f, y + 40f)
-        val bounds = mapOf("a" to r(0f, 0f), "b" to r(110f, 0f), "c" to r(220f, 0f), "d" to r(0f, 50f))
-        val keys = listOf("a", "b", "c", "d")
-        fun at(x: Float, y: Float) = shiroikuma.sosa.ui.dropped(keys, "a", androidx.compose.ui.geometry.Offset(x, y), bounds)
-        assertEquals(keys, at(130f, 20f))                              // over b, its middle not crossed yet
-        assertEquals(listOf("b", "a", "c", "d"), at(190f, 20f))       // past the middle of b
-        assertEquals(listOf("b", "c", "a", "d"), at(400f, 20f))       // beyond the end of the first row
-        assertEquals(listOf("b", "c", "d", "a"), at(300f, 70f))       // beyond the end of the second
-        // b has made room and lies where a was: a, still over it, is not sent back
-        val after = mapOf("b" to r(0f, 0f), "a" to r(110f, 0f), "c" to r(220f, 0f), "d" to r(0f, 50f))
-        assertEquals(listOf("b", "a", "c", "d"), shiroikuma.sosa.ui.dropped(listOf("b", "a", "c", "d"), "a", androidx.compose.ui.geometry.Offset(90f, 20f), after))
-        // a kept order: what is no more falls out, what came since stands at the end
-        assertEquals(listOf("c", "a", "b", "d"), shiroikuma.sosa.ui.pillOrder("c,x,a", keys))
-    }
 }

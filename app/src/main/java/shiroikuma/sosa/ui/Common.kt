@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.layout.Box
@@ -35,6 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -59,9 +64,12 @@ import shiroikuma.sosa.sk.skPillFrame
 import shiroikuma.sosa.sk.skPillShape
 import shiroikuma.sosa.work.Texts
 
-/** The title bar of a screen: a round back button where there is a way back, the title, and what the screen adds at the right. */
+/**
+ * The title bar of a screen: a round back button where there is a way back, the title — with [note] under it, smaller, and
+ * [onTitle] for a tap on the two —, and what the screen adds at the right.
+ */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)?, appIcon: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(title: String, onBack: (() -> Unit)?, appIcon: Boolean = false, note: String = "", onTitle: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().background(SkUi.color(SkRole.BAR_TOP_GROUND)).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -82,10 +90,14 @@ fun TopBar(title: String, onBack: (() -> Unit)?, appIcon: Boolean = false, actio
                 Spacer(Modifier.width(8.dp))
             }
         }
-        Text(
-            title, color = SkUi.color(SkRole.BAR_TOP_TITLE), fontSize = (SkUi.size(SkSize.HEADING_SIZE) + 2).sp,
-            fontWeight = FontWeight(SkUi.size(SkSize.HEADING_WEIGHT)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
+        // under the title what belongs to it — a book's author —, and a tap on the two leads to where they are set
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).then(if (onTitle != null) Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onTitle) else Modifier)) {
+            Text(
+                title, color = SkUi.color(SkRole.BAR_TOP_TITLE), fontSize = (SkUi.size(SkSize.HEADING_SIZE) + 2).sp,
+                fontWeight = FontWeight(SkUi.size(SkSize.HEADING_WEIGHT)), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (note.isNotEmpty()) Text(note, color = SkUi.color(SkRole.BAR_TOP_TITLE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         actions()
     }
 }
@@ -114,6 +126,87 @@ fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: St
         icon, label, tint = SkUi.color(if (on) SkRole.PAGE_HAND else SkRole.ICON_BUTTON),
         modifier = modifier.padding(8.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)).skIconFrame().clip(CircleShape).clickable(onClick = onClick).padding(8.dp).size(24.dp),
     )
+}
+
+/** A round button with an arrow or another sign, as the title bar's way back is one; dim and without effect while not [enabled]. */
+@Composable
+fun SignButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Icon(
+        icon, label, tint = SkUi.color(SkRole.ICON_BUTTON),
+        modifier = Modifier.alpha(if (enabled) 1f else 0.35f).skIconFrame().clip(CircleShape).clickable(enabled = enabled, onClick = onClick).padding(10.dp).size(24.dp),
+    )
+}
+
+/**
+ * The pages of a book that want a look (白い熊, 2026-12-26): those that read badly first, those of a blurred shot second.
+ * The two are always there, and in the warning's colour, bold and thickly framed, while there is such a page; with none
+ * they stand dim and do nothing. [badOn] and [blurredOn] say that the pages are narrowed to them: a ✕ then takes that off.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun Attention(bad: Int, blurred: Int, modifier: Modifier = Modifier, badOn: Boolean = false, blurredOn: Boolean = false, onBad: () -> Unit, onBlurred: () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        WarnPill(stringResource(R.string.attention_bad, bad), androidx.compose.material.icons.Icons.Rounded.ErrorOutline, bad > 0, badOn, onBad)
+        WarnPill(stringResource(R.string.attention_blurred, blurred), androidx.compose.material.icons.Icons.Rounded.BlurOn, blurred > 0, blurredOn, onBlurred)
+    }
+}
+
+/** One pill of [Attention]: outlined as every pill, in the warning's colour while there is [any] page of its kind. */
+@Composable
+private fun WarnPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, any: Boolean, on: Boolean, onClick: () -> Unit) {
+    val shape = skPillShape()
+    val ink = SkUi.color(if (any || on) SkRole.SHOT_BLURRED else SkRole.TEXT_NOTE)
+    val size = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp
+    Row(
+        Modifier.alpha(if (any || on) 1f else 0.6f).clip(shape).background(SkUi.color(SkRole.PILL_GROUND)).skPillFrame(any || on, ink, shape)
+            .clickable(enabled = any || on, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = ink, modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = ink, fontSize = size, fontWeight = if (any || on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+        if (on) {
+            Spacer(Modifier.width(6.dp))
+            Icon(androidx.compose.material.icons.Icons.Rounded.Close, stringResource(R.string.filter_switch_off), tint = ink, modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
+        }
+    }
+}
+
+/** One part of [Segments]: what it says, and a sign before it. */
+class Segment(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val tint: SkRole? = null)
+
+/**
+ * One outlined pill of several parts side by side. With [chosen] it is a choice that says every way it can stand — the part
+ * that is chosen bold and in a frame of its own, the others dim; without, each part is a button of its own. Never filled.
+ */
+@Composable
+fun Segments(parts: List<Segment>, modifier: Modifier = Modifier, chosen: Int = -1, onChoose: (Int) -> Unit) {
+    val shape = skPillShape()
+    val size = SkUi.size(SkSize.LABEL_SIZE).sp
+    Row(
+        modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min).clip(shape).background(SkUi.color(SkRole.PILL_GROUND)).skPillFrame(false, SkUi.color(SkRole.PILL_FRAME), shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        parts.forEachIndexed { i, part ->
+            val mine = i == chosen
+            // between two parts of which neither is the chosen one, a line
+            if (i > 0 && chosen != i && chosen != i - 1) Box(Modifier.width(1.dp).fillMaxHeight().padding(vertical = 8.dp).background(SkUi.color(SkRole.PILL_FRAME)))
+            Row(
+                Modifier.weight(1f, fill = false).clip(shape).then(if (mine) Modifier.skPillFrame(true, SkUi.color(SkRole.PILL_FRAME), shape) else Modifier)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button) { onChoose(i) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (part.icon != null) {
+                    Icon(part.icon, null, tint = SkUi.color(part.tint ?: SkRole.PILL_TEXT), modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    part.label, color = SkUi.color(if (chosen < 0 || mine) SkRole.PILL_TEXT else SkRole.TEXT_NOTE), fontSize = size,
+                    fontWeight = if (mine) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 /** The small upright copies of the shots, kept in memory up to a fixed size. */

@@ -1,5 +1,34 @@
 # 白い熊 走査 — changelog
 
+## 0.13.0+000 — 2026-12-26
+
+### 白い熊 走査
+
+- 0.13.0+000 (not seen on the device before the build; 白い熊, 2026-12-26: the app made plainer for someone who does not
+  know it):
+  - **One page: the picture first.** On the folded screen the page's thirteen pills took the whole height, the picture
+    had none, and the way to the next page fell off the screen. A page now shows its place in the book as the heading
+    (“Page 9 of 193”), the picture in all the room, and a foot: what is wrong with the page in red, the arrows to the
+    page before and after with “All pages” between them, and four pills — “Trim”, “Retake”, “Check the text”, “More”.
+  - **Everything else is behind “More”**, a panel that comes up from the foot — by the pill or by a drag —, under
+    headings: Picture, Kind of page, Text, Shape and size, In the book, About this page. The two turns are one pill of
+    two halves, the kind of page one pill of three. The pills can no longer be carried into an order of one's own.
+  - **Pages that read badly and blurred pages are always in sight**: two pills, “Reads badly” first and “Blurred” second,
+    bright red and bold while there is such a page, dim otherwise. Above the grid a tap shows only those pages, and a
+    second tap all again; on a page's own screen a tap goes to the next such page.
+  - **The book's screen**: a pill “Title, author, tags” opens the book's details, and so does a tap on the title, under
+    which the author stands. “Process the pages” is gone: “Make the missing pages (shots: 12)” shows only while shots
+    are without their pages, and carries the progress while the work runs. “Cut the pages again” has moved into the ⋮
+    menu, beside “Make all pages again”. Pages and shots are one switch of two halves, each with its count.
+  - **Plainer names**: “Trim” (Cut), “Remove marks” (Erase to paper), “Brightness and contrast” (Tones), “Straighten by
+    the corners” (Corners of the book), “Both pages are one picture” and “Split into two pages” (As one page, As two
+    pages), “Show the shot” (Shot), “Retake both pages”.
+  - Each switch of the ⋮ menu has a line that says what it does. An empty book shows the three steps from the first shot
+    to the PDF. The bar of the kinds of page shows only with the filters open, and the line under it says “All pages are
+    shown”. A page's cell in the grid names its cut only where it is not the usual one — the label had covered the foot
+    of nearly every page.
+  - A long press on the ⋮ of a book opens the UI page; the way back leads to the book.
+
 ## 0.12.0+001 — 2026-12-24
 
 ### 白い熊 走査

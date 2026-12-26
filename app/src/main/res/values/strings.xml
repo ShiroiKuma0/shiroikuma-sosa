@@ -264,10 +264,9 @@
     <string name="book_shots">Shots: %1$d</string>
     <string name="book_summary">Shots: %1$d · blurred: %2$d</string>
     <string name="book_writing">Being written: %1$d</string>
-    <string name="book_no_shots">No shot yet. “Capture” opens the camera.</string>
     <string name="book_capture">Capture</string>
     <string name="book_spread">Two pages per shot</string>
-    <string name="book_right_first">Right page first (a book read from right to left)</string>
+    <string name="book_right_first">Right page first</string>
     <string name="book_largest">Largest picture size</string>
     <string name="book_more">More</string>
     <string name="storage_missing">The app’s storage is not available, so nothing can be scanned.</string>
@@ -357,19 +356,15 @@
     <string name="capture_pages">Pages: %1$d</string>
     <string name="capture_shots">Shots: %1$d</string>
     <string name="page_not_passing">Not among the filtered pages any more</string>
-    <string name="page_retake_both">Retake both L and R pages</string>
+    <string name="page_retake_both">Retake both pages</string>
     <string name="sk_size_blur_edge">Blurred: print edges less steep than this</string>
 
     <!-- The pages made from the shots -->
-    <string name="book_process">Process the pages</string>
     <string name="book_process_stop">Stop</string>
-    <string name="book_show_pages">Pages</string>
-    <string name="book_show_shots">Shots</string>
-    <string name="book_no_pages">No pages yet — “Process the pages” makes them from the shots.</string>
+    <string name="book_no_pages">No pages yet. They are made from the shots.</string>
     <string name="process_finding">Finding the book in the shots: %1$d of %2$d</string>
     <string name="process_making">Making the pages, shot %1$d of %2$d</string>
     <string name="process_cutting">Cutting the pages</string>
-    <string name="page_title">%1$s — page %2$d / %3$d</string>
     <string name="page_info">Shot %1$s · %2$s · %3$d × %4$d</string>
     <string name="page_how_tight">Its own size, cut to the print</string>
     <string name="page_how_usual">The book\'s page size</string>
@@ -382,7 +377,6 @@
     <string name="page_failed">Failed</string>
     <string name="page_not_made">Not made yet</string>
     <string name="page_missing">This page has no picture.</string>
-    <string name="book_process_show">Progress</string>
     <string name="process_title">Processing the pages</string>
     <string name="process_finished">Finished</string>
     <string name="process_stopped">Stopped</string>
@@ -397,7 +391,6 @@
     <string name="process_notice_channel">Processing the pages</string>
     <string name="process_notice_title">Processing the pages — %1$s</string>
     <string name="process_notice_done">Pages finished</string>
-    <string name="process_nothing">Every page of this book is made already.</string>
     <string name="capture_retake_n">Retake %1$d</string>
     <string name="capture_blurred">Blurred — the next press takes it again</string>
     <string name="capture_burnt">Too bright — the next press takes it again</string>
@@ -409,7 +402,7 @@
     <string name="sk_role_cut_casing">Cut by hand: edging of the frame</string>
     <string name="sk_role_cut_shade">Cut by hand: what is cut away</string>
     <string name="page_pane_title">Page %1$d / %2$d</string>
-    <string name="page_cut">Trim the page</string>
+    <string name="page_cut">Trim</string>
     <string name="page_cut_apply">Apply</string>
     <string name="page_cut_auto">Automatic</string>
     <string name="page_cut_hint">Drag an edge or a corner of the frame; its inside moves the whole frame.</string>
@@ -419,7 +412,7 @@
     <string name="page_leave_out">Leave out</string>
     <string name="page_take_in">Take in again</string>
     <string name="page_auto">Undo the corrections</string>
-    <string name="page_the_shot">The shot</string>
+    <string name="page_the_shot">Show the shot</string>
     <string name="page_how_hand">Cut by hand</string>
     <string name="page_mark_hand">by hand</string>
     <string name="page_mark_out">left out</string>
@@ -434,10 +427,10 @@
     <string name="page_base_auto">Automatic size</string>
     <string name="page_base_set">Every text page of the book is being cut to the size of this one. A page with larger print stays larger.</string>
     <string name="page_base_auto_set">The size of the pages is being taken from the book\'s usual page again.</string>
-    <string name="page_erase">Erase to paper</string>
+    <string name="page_erase">Remove marks</string>
     <string name="page_erase_hint">Drag over what is to become paper. A text page turns white there, a colour page takes the tone around it.</string>
     <string name="page_erase_back">Take the last back</string>
-    <string name="page_turn">Turn to the right</string>
+    <string name="page_turn">Turn right</string>
     <string name="pages_turn">Turn to the right (%1$d)</string>
     <string name="shot_insert_after">Add shots after this one</string>
     <string name="shot_insert_note">New shots go in after shot %1$d.</string>
@@ -478,7 +471,7 @@
     <string name="filter_more">All</string>
     <string name="filter_less">Less</string>
     <string name="filter_clear">Clear</string>
-    <string name="filter_none_on">No filter is on</string>
+    <string name="filter_none_on">All pages are shown</string>
     <string name="filter_help">Hold a chip and drag it: rearrange, or pin it up in the row.</string>
     <string name="filter_help_chip">A tap switches it on or off. Hold it and carry it to move it within its line, or up into the row to pin it there; carried back down from the row, it is unpinned.</string>
     <string name="filter_help_group">A group of filters. Hold its name and carry it up or down to move the whole line.</string>
@@ -504,7 +497,7 @@
     <string name="filter_note_hand">Pages with something set by hand: the cut, the kind, something erased, or a turn.</string>
     <string name="filter_note_out">Pages left out of the book.</string>
     <string name="filter_note_none">Pages that could not be made, or are not made yet.</string>
-    <string name="page_tones">Tones</string>
+    <string name="page_tones">Brightness and contrast</string>
     <string name="page_tones_hint">Move the sliders; the picture shows the result. Pinch to look closer.</string>
     <string name="tone_dark">Darkness of the print</string>
     <string name="tone_bright">Brightness</string>
@@ -512,7 +505,7 @@
     <string name="tone_sat">Saturation</string>
     <string name="tone_paper">Paper whiter</string>
     <string name="tone_reset">Reset</string>
-    <string name="page_turn_left">Turn to the left</string>
+    <string name="page_turn_left">Turn left</string>
     <string name="pages_turn_left">Turn to the left (%1$d)</string>
     <string name="page_as_grey">As a grey page</string>
     <string name="page_how_grey">Grey page</string>
@@ -525,7 +518,7 @@
     <string name="export_pages">%1$d pages</string>
     <string name="export_pages_out">%1$d pages · %2$d left out</string>
     <string name="export_none">This book has no pages to export.</string>
-    <string name="export_due">Not every shot has its pages yet — process the pages first, or they will be missing.</string>
+    <string name="export_due">Not every shot has its pages yet — make the missing pages first, or they will not be in the file.</string>
     <string name="export_author">Author</string>
     <string name="export_quality">Quality</string>
     <string name="export_level_0">As made</string>
@@ -594,7 +587,7 @@
     <string name="text_read_again_title">Read this page again?</string>
     <string name="text_read_again_ask">What was corrected by hand, or came with the PDF, is thrown away, and the page is read anew.</string>
     <string name="page_text_again">Read the text again</string>
-    <string name="page_text_review">Review the text</string>
+    <string name="page_text_review">Check the text</string>
     <string name="page_text_add">Add a line here</string>
     <string name="text_correct">Correct the line</string>
     <string name="page_text_add_failed">The line could not be added.</string>
@@ -622,4 +615,32 @@
     <string name="sk_backup_copies">Import books that are already here as copies</string>
     <string name="sk_backup_copies_note">Off: such a book is left out. On: it comes in beside the one here, marked “from the backup” in its title.</string>
     <string name="sk_backup_copy_name">%1$s (from the backup)</string>
+    <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_details">Title, author, tags</string>
+    <string name="book_make">Make the missing pages (shots: %1$d)</string>
+    <string name="book_recut">Cut the pages again</string>
+    <string name="book_grid_pages">Pages %1$d</string>
+    <string name="book_grid_shots">Shots %1$d</string>
+    <string name="book_steps">1. “Capture” — photograph the book, two facing pages per shot.\n2. The pages are made by themselves and appear here. Look through them.\n3. “Export” — the book as a PDF.</string>
+    <string name="book_spread_note">Off: one page per shot.</string>
+    <string name="book_right_first_note">For a book read from right to left.</string>
+    <string name="book_largest_note">Off: about 12 megapixels, enough for ordinary print. On: finer, but larger and slower.</string>
+    <string name="book_page_numbers_note">Off: page numbers and running heads are cut away.</string>
+    <string name="attention_bad">Reads badly: %1$d</string>
+    <string name="attention_blurred">Blurred: %1$d</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="page_all">All pages</string>
+    <string name="page_more">More</string>
+    <string name="kind_text">Text</string>
+    <string name="kind_grey">Grey</string>
+    <string name="kind_colour">Colour</string>
+    <string name="page_outline">Straighten by the corners</string>
+    <string name="page_outline_one">Both pages are one picture</string>
+    <string name="page_outline_two">Split into two pages</string>
+    <string name="group_picture">Picture</string>
+    <string name="group_kind">Kind of page</string>
+    <string name="group_text">Text</string>
+    <string name="group_shape">Shape and size</string>
+    <string name="group_book">In the book</string>
+    <string name="group_about">About this page</string>
 </resources>

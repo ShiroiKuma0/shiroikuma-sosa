@@ -259,10 +259,9 @@
     <string name="book_shots">撮影: %1$d 枚</string>
     <string name="book_summary">撮影: %1$d 枚 · ぼけ: %2$d 枚</string>
     <string name="book_writing">書き込み中: %1$d 枚</string>
-    <string name="book_no_shots">まだ撮影がありません。「撮影」でカメラを開きます。</string>
     <string name="book_capture">撮影</string>
     <string name="book_spread">見開きで撮影</string>
-    <string name="book_right_first">右のページが先（右開きの本）</string>
+    <string name="book_right_first">右のページが先</string>
     <string name="book_largest">最大の画像サイズ</string>
     <string name="book_more">その他</string>
     <string name="storage_missing">アプリの保存領域が使えないため、撮影できません。</string>
@@ -352,19 +351,15 @@
     <string name="capture_pages">ページ: %1$d</string>
     <string name="capture_shots">撮影: %1$d 枚</string>
     <string name="page_not_passing">絞り込みの対象から外れました</string>
-    <string name="page_retake_both">左右の両ページを撮り直す</string>
+    <string name="page_retake_both">両ページを撮り直す</string>
     <string name="sk_size_blur_edge">ぼけ: 文字の輪郭の鋭さがこの値未満</string>
 
     <!-- The pages made from the shots -->
-    <string name="book_process">ページを処理</string>
     <string name="book_process_stop">停止</string>
-    <string name="book_show_pages">ページ</string>
-    <string name="book_show_shots">撮影</string>
-    <string name="book_no_pages">ページはまだありません —「ページを処理」で撮影から作成します。</string>
+    <string name="book_no_pages">ページはまだありません。撮影から作成されます。</string>
     <string name="process_finding">撮影から本を検出中: %1$d / %2$d</string>
     <string name="process_making">ページを作成中: 撮影 %1$d / %2$d</string>
     <string name="process_cutting">ページを切り抜き中</string>
-    <string name="page_title">%1$s — ページ %2$d / %3$d</string>
     <string name="page_info">撮影 %1$s · %2$s · %3$d × %4$d</string>
     <string name="page_how_tight">独自の大きさ（本文に合わせて切り抜き）</string>
     <string name="page_how_usual">この本のページの大きさ</string>
@@ -377,7 +372,6 @@
     <string name="page_failed">失敗</string>
     <string name="page_not_made">未作成</string>
     <string name="page_missing">このページには画像がありません。</string>
-    <string name="book_process_show">進行状況</string>
     <string name="process_title">ページを処理中</string>
     <string name="process_finished">完了</string>
     <string name="process_stopped">停止しました</string>
@@ -392,7 +386,6 @@
     <string name="process_notice_channel">ページの処理</string>
     <string name="process_notice_title">ページを処理中 — %1$s</string>
     <string name="process_notice_done">ページの処理が完了</string>
-    <string name="process_nothing">この本のページはすべて作成済みです。</string>
     <string name="capture_retake_n">%1$d を撮り直す</string>
     <string name="capture_blurred">ぼけています — 次の撮影で撮り直します</string>
     <string name="capture_burnt">明るすぎます — 次の撮影で撮り直します</string>
@@ -404,7 +397,7 @@
     <string name="sk_role_cut_casing">手動の切り抜き: 枠の縁取り</string>
     <string name="sk_role_cut_shade">手動の切り抜き: 切り落とす部分</string>
     <string name="page_pane_title">ページ %1$d / %2$d</string>
-    <string name="page_cut">ページの切り抜き</string>
+    <string name="page_cut">切り抜き</string>
     <string name="page_cut_apply">適用</string>
     <string name="page_cut_auto">自動</string>
     <string name="page_cut_hint">枠の辺か角をドラッグして合わせます。枠の内側をドラッグすると枠全体が動きます。</string>
@@ -414,7 +407,7 @@
     <string name="page_leave_out">除外する</string>
     <string name="page_take_in">本に戻す</string>
     <string name="page_auto">修正を取り消す</string>
-    <string name="page_the_shot">元の撮影</string>
+    <string name="page_the_shot">元の撮影を見る</string>
     <string name="page_how_hand">手動で切り抜き</string>
     <string name="page_mark_hand">手動</string>
     <string name="page_mark_out">除外</string>
@@ -429,7 +422,7 @@
     <string name="page_base_auto">大きさを自動に戻す</string>
     <string name="page_base_set">本の全ての文字ページをこのページの大きさに合わせて切り抜いています。本文がこれより大きいページは大きいままになります。</string>
     <string name="page_base_auto_set">ページの大きさを、この本の標準的なページに合わせ直しています。</string>
-    <string name="page_erase">消して紙にする</string>
+    <string name="page_erase">汚れを消す</string>
     <string name="page_erase_hint">紙にしたい範囲を指でなぞって囲みます。文字のページでは白に、カラーページでは周りの色合いになります。</string>
     <string name="page_erase_back">最後の範囲を取り消す</string>
     <string name="page_turn">右に回す</string>
@@ -473,7 +466,7 @@
     <string name="filter_more">すべて表示</string>
     <string name="filter_less">一行で表示</string>
     <string name="filter_clear">解除</string>
-    <string name="filter_none_on">絞り込みなし</string>
+    <string name="filter_none_on">すべてのページを表示中</string>
     <string name="filter_help">チップを長押ししてドラッグすると、並べ替えたり、上の行に固定したりできます。</string>
     <string name="filter_help_chip">タップでオンとオフを切り替えます。長押ししたまま動かすと行の中で並べ替えられ、上の行まで運ぶとそこに固定されます。上の行から下へ戻すと、固定が外れます。</string>
     <string name="filter_help_group">絞り込みのグループです。名前を長押ししたまま上下に動かすと、行ごと移動します。</string>
@@ -499,7 +492,7 @@
     <string name="filter_note_hand">切り抜き、種類、消去、回転のいずれかを手動で設定したページ。</string>
     <string name="filter_note_out">本から除外したページ。</string>
     <string name="filter_note_none">作成できなかったページ、またはまだ作成されていないページ。</string>
-    <string name="page_tones">色調補正</string>
+    <string name="page_tones">明るさとコントラスト</string>
     <string name="page_tones_hint">スライダーを動かすと、結果が画像に表示されます。ピンチで拡大できます。</string>
     <string name="tone_dark">文字の濃さ</string>
     <string name="tone_bright">明るさ</string>
@@ -520,7 +513,7 @@
     <string name="export_pages">%1$d ページ</string>
     <string name="export_pages_out">%1$d ページ・除外 %2$d</string>
     <string name="export_none">書き出せるページがありません。</string>
-    <string name="export_due">まだページになっていない撮影があります。先にページを処理しないと、その分は入りません。</string>
+    <string name="export_due">まだページになっていない撮影があります。先に未作成のページを作成しないと、その分は入りません。</string>
     <string name="export_author">著者</string>
     <string name="export_quality">品質</string>
     <string name="export_level_0">そのまま</string>
@@ -589,7 +582,7 @@
     <string name="text_read_again_title">このページを読み直しますか？</string>
     <string name="text_read_again_ask">手で直した文字や PDF に付いていた文字は破棄され、ページを読み直します。</string>
     <string name="page_text_again">文字を読み直す</string>
-    <string name="page_text_review">文字を見直す</string>
+    <string name="page_text_review">文字を確認</string>
     <string name="page_text_add">ここに行を足す</string>
     <string name="text_correct">行を直す</string>
     <string name="page_text_add_failed">行を足せませんでした。</string>
@@ -617,4 +610,32 @@
     <string name="sk_backup_copies">既にある本は写しとして取り込む</string>
     <string name="sk_backup_copies_note">オフ：その本は取り込みません。オン：題名に「保存から」と付けて、今ある本の隣に取り込みます。</string>
     <string name="sk_backup_copy_name">%1$s（保存から）</string>
+    <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_details">題名・著者・タグ</string>
+    <string name="book_make">未作成のページを作成（撮影 %1$d 枚）</string>
+    <string name="book_recut">ページを切り抜き直す</string>
+    <string name="book_grid_pages">ページ %1$d</string>
+    <string name="book_grid_shots">撮影 %1$d</string>
+    <string name="book_steps">1.「撮影」— 本を見開きごとに撮影します。\n2. ページは自動で作成され、ここに並びます。目を通してください。\n3.「書き出す」— 本を PDF にします。</string>
+    <string name="book_spread_note">オフ：1 回の撮影で 1 ページ。</string>
+    <string name="book_right_first_note">右開きの本のとき。</string>
+    <string name="book_largest_note">オフ：約 1200 万画素で、普通の活字には十分です。オン：より精細ですが、容量が増え、処理も遅くなります。</string>
+    <string name="book_page_numbers_note">オフ：ページ番号と柱を切り落とします。</string>
+    <string name="attention_bad">読みにくい：%1$d</string>
+    <string name="attention_blurred">ぼけ：%1$d</string>
+    <string name="page_of">ページ %1$d / %2$d</string>
+    <string name="page_all">すべてのページ</string>
+    <string name="page_more">その他</string>
+    <string name="kind_text">文字</string>
+    <string name="kind_grey">グレー</string>
+    <string name="kind_colour">カラー</string>
+    <string name="page_outline">四隅で形を整える</string>
+    <string name="page_outline_one">見開きを 1 枚の絵にする</string>
+    <string name="page_outline_two">2 ページに分ける</string>
+    <string name="group_picture">画像</string>
+    <string name="group_kind">ページの種類</string>
+    <string name="group_text">文字</string>
+    <string name="group_shape">形と大きさ</string>
+    <string name="group_book">本の中で</string>
+    <string name="group_about">このページについて</string>
 </resources>

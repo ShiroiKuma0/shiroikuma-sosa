@@ -259,10 +259,9 @@
     <string name="book_shots">Snímků: %1$d</string>
     <string name="book_summary">Snímků: %1$d · rozmazaných: %2$d</string>
     <string name="book_writing">Zapisuje se: %1$d</string>
-    <string name="book_no_shots">Zatím žádný snímek. „Snímat“ otevře fotoaparát.</string>
     <string name="book_capture">Snímat</string>
     <string name="book_spread">Dvě stránky na snímek</string>
-    <string name="book_right_first">Nejprve pravá stránka (kniha čtená zprava doleva)</string>
+    <string name="book_right_first">Nejprve pravá stránka</string>
     <string name="book_largest">Největší velikost obrázku</string>
     <string name="book_more">Více</string>
     <string name="storage_missing">Úložiště aplikace není dostupné, takže nelze nic skenovat.</string>
@@ -352,19 +351,15 @@
     <string name="capture_pages">Stránek: %1$d</string>
     <string name="capture_shots">Snímků: %1$d</string>
     <string name="page_not_passing">Už nepatří mezi filtrované stránky</string>
-    <string name="page_retake_both">Vyfotit znovu obě stránky, levou i pravou</string>
+    <string name="page_retake_both">Vyfotit znovu obě stránky</string>
     <string name="sk_size_blur_edge">Rozmazaný: hrany tisku méně strmé než tato hodnota</string>
 
     <!-- The pages made from the shots -->
-    <string name="book_process">Zpracovat stránky</string>
     <string name="book_process_stop">Zastavit</string>
-    <string name="book_show_pages">Stránky</string>
-    <string name="book_show_shots">Snímky</string>
-    <string name="book_no_pages">Zatím žádné stránky – „Zpracovat stránky“ je vytvoří ze snímků.</string>
+    <string name="book_no_pages">Zatím žádné stránky. Vytvoří se ze snímků.</string>
     <string name="process_finding">Hledá se kniha ve snímcích: %1$d z %2$d</string>
     <string name="process_making">Vytvářejí se stránky, snímek %1$d z %2$d</string>
     <string name="process_cutting">Ořezávají se stránky</string>
-    <string name="page_title">%1$s – stránka %2$d / %3$d</string>
     <string name="page_info">Snímek %1$s · %2$s · %3$d × %4$d</string>
     <string name="page_how_tight">Vlastní velikost, oříznuto podle tisku</string>
     <string name="page_how_usual">Velikost stránky knihy</string>
@@ -377,7 +372,6 @@
     <string name="page_failed">Nezdařilo se</string>
     <string name="page_not_made">Ještě nevytvořeno</string>
     <string name="page_missing">Tato stránka nemá obrázek.</string>
-    <string name="book_process_show">Průběh</string>
     <string name="process_title">Zpracování stránek</string>
     <string name="process_finished">Dokončeno</string>
     <string name="process_stopped">Zastaveno</string>
@@ -392,7 +386,6 @@
     <string name="process_notice_channel">Zpracování stránek</string>
     <string name="process_notice_title">Zpracování stránek – %1$s</string>
     <string name="process_notice_done">Stránky jsou hotové</string>
-    <string name="process_nothing">Všechny stránky této knihy jsou již vytvořeny.</string>
     <string name="capture_retake_n">Vyfotit znovu %1$d</string>
     <string name="capture_blurred">Rozmazaný – příští stisk jej vyfotí znovu</string>
     <string name="capture_burnt">Příliš světlý – příští stisk jej vyfotí znovu</string>
@@ -404,7 +397,7 @@
     <string name="sk_role_cut_casing">Ruční ořez: lem rámečku</string>
     <string name="sk_role_cut_shade">Ruční ořez: co se odřízne</string>
     <string name="page_pane_title">Stránka %1$d / %2$d</string>
-    <string name="page_cut">Oříznout stránku</string>
+    <string name="page_cut">Oříznout</string>
     <string name="page_cut_apply">Použít</string>
     <string name="page_cut_auto">Automaticky</string>
     <string name="page_cut_hint">Táhněte za hranu nebo roh rámečku; tažením uvnitř posunete celý rámeček.</string>
@@ -414,7 +407,7 @@
     <string name="page_leave_out">Vynechat</string>
     <string name="page_take_in">Vrátit do knihy</string>
     <string name="page_auto">Zrušit opravy</string>
-    <string name="page_the_shot">Snímek</string>
+    <string name="page_the_shot">Zobrazit snímek</string>
     <string name="page_how_hand">Ruční ořez</string>
     <string name="page_mark_hand">ručně</string>
     <string name="page_mark_out">vynecháno</string>
@@ -429,10 +422,10 @@
     <string name="page_base_auto">Automatická velikost</string>
     <string name="page_base_set">Všechny textové stránky knihy se ořezávají na velikost této stránky. Stránka s větším tiskem zůstane větší.</string>
     <string name="page_base_auto_set">Velikost stránek se znovu určuje podle obvyklé stránky knihy.</string>
-    <string name="page_erase">Vymazat na papír</string>
+    <string name="page_erase">Odstranit skvrny</string>
     <string name="page_erase_hint">Táhněte přes to, co se má stát papírem. Textová stránka tam zbělá, barevná převezme okolní tón.</string>
     <string name="page_erase_back">Vrátit poslední</string>
-    <string name="page_turn">Otočit doprava</string>
+    <string name="page_turn">Doprava</string>
     <string name="pages_turn">Otočit doprava (%1$d)</string>
     <string name="shot_insert_after">Přidat snímky za tento</string>
     <string name="shot_insert_note">Nové snímky se zařadí za snímek %1$d.</string>
@@ -473,7 +466,7 @@
     <string name="filter_more">Vše</string>
     <string name="filter_less">Méně</string>
     <string name="filter_clear">Zrušit</string>
-    <string name="filter_none_on">Žádný filtr není zapnut</string>
+    <string name="filter_none_on">Zobrazeny všechny stránky</string>
     <string name="filter_help">Podržte štítek a táhněte: přeuspořádáte jej, nebo jej připnete nahoru do řady.</string>
     <string name="filter_help_chip">Klepnutím jej zapnete nebo vypnete. Podržením a přenesením jej posunete v rámci jeho řádku, nebo nahoru do řady, kde se připne; přenesením z řady zpět dolů se odepne.</string>
     <string name="filter_help_group">Skupina filtrů. Podržte její název a přeneste jej nahoru nebo dolů; posunete tím celý řádek.</string>
@@ -499,7 +492,7 @@
     <string name="filter_note_hand">Stránky, u nichž je něco nastaveno ručně: ořez, druh, něco vymazaného nebo otočení.</string>
     <string name="filter_note_out">Stránky vynechané z knihy.</string>
     <string name="filter_note_none">Stránky, které se nepodařilo vytvořit nebo ještě nejsou vytvořeny.</string>
-    <string name="page_tones">Tóny</string>
+    <string name="page_tones">Jas a kontrast</string>
     <string name="page_tones_hint">Posouvejte jezdci; obrázek ukazuje výsledek. Roztažením prstů si jej přiblížíte.</string>
     <string name="tone_dark">Tmavost tisku</string>
     <string name="tone_bright">Jas</string>
@@ -507,7 +500,7 @@
     <string name="tone_sat">Sytost</string>
     <string name="tone_paper">Bělejší papír</string>
     <string name="tone_reset">Obnovit</string>
-    <string name="page_turn_left">Otočit doleva</string>
+    <string name="page_turn_left">Doleva</string>
     <string name="pages_turn_left">Otočit doleva (%1$d)</string>
     <string name="page_as_grey">Jako stránku ve stupních šedi</string>
     <string name="page_how_grey">Stránka ve stupních šedi</string>
@@ -520,7 +513,7 @@
     <string name="export_pages">Stránek: %1$d</string>
     <string name="export_pages_out">Stránek: %1$d · vynecháno: %2$d</string>
     <string name="export_none">Tato kniha nemá žádné stránky k exportu.</string>
-    <string name="export_due">Ne každý snímek už má své stránky – nejprve zpracujte stránky, jinak budou chybět.</string>
+    <string name="export_due">Ne každý snímek už má své stránky – nejprve vytvořte chybějící stránky, jinak v souboru nebudou.</string>
     <string name="export_author">Autor</string>
     <string name="export_quality">Kvalita</string>
     <string name="export_level_0">Jak bylo vytvořeno</string>
@@ -589,7 +582,7 @@
     <string name="text_read_again_title">Přečíst tuto stránku znovu?</string>
     <string name="text_read_again_ask">To, co bylo opraveno ručně nebo přišlo s PDF, se zahodí a stránka se přečte znovu.</string>
     <string name="page_text_again">Přečíst text znovu</string>
-    <string name="page_text_review">Zkontrolovat text</string>
+    <string name="page_text_review">Kontrola textu</string>
     <string name="page_text_add">Přidat řádek sem</string>
     <string name="text_correct">Opravit řádek</string>
     <string name="page_text_add_failed">Řádek se nepodařilo přidat.</string>
@@ -617,4 +610,32 @@
     <string name="sk_backup_copies">Importovat knihy, které už existují, jako kopie</string>
     <string name="sk_backup_copies_note">Vypnuto: taková kniha se vynechá. Zapnuto: přidá se vedle stávající a v názvu má „ze zálohy“.</string>
     <string name="sk_backup_copy_name">%1$s (ze zálohy)</string>
+    <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_details">Název, autor, štítky</string>
+    <string name="book_make">Vytvořit chybějící stránky (snímků: %1$d)</string>
+    <string name="book_recut">Oříznout stránky znovu</string>
+    <string name="book_grid_pages">Stránky %1$d</string>
+    <string name="book_grid_shots">Snímky %1$d</string>
+    <string name="book_steps">1. „Snímat“ – vyfoťte knihu, dvě protilehlé stránky na snímek.\n2. Stránky se vytvoří samy a objeví se zde. Projděte je.\n3. „Exportovat“ – kniha jako PDF.</string>
+    <string name="book_spread_note">Vypnuto: jedna stránka na snímek.</string>
+    <string name="book_right_first_note">Pro knihu čtenou zprava doleva.</string>
+    <string name="book_largest_note">Vypnuto: asi 12 megapixelů, pro běžný tisk to stačí. Zapnuto: jemnější, ale větší a pomalejší.</string>
+    <string name="book_page_numbers_note">Vypnuto: čísla stránek a záhlaví se oříznou.</string>
+    <string name="attention_bad">Špatně čitelné: %1$d</string>
+    <string name="attention_blurred">Rozmazané: %1$d</string>
+    <string name="page_of">Stránka %1$d z %2$d</string>
+    <string name="page_all">Všechny stránky</string>
+    <string name="page_more">Více</string>
+    <string name="kind_text">Text</string>
+    <string name="kind_grey">Šedá</string>
+    <string name="kind_colour">Barevná</string>
+    <string name="page_outline">Narovnat podle rohů</string>
+    <string name="page_outline_one">Obě stránky jsou jeden obrázek</string>
+    <string name="page_outline_two">Rozdělit na dvě stránky</string>
+    <string name="group_picture">Obrázek</string>
+    <string name="group_kind">Druh stránky</string>
+    <string name="group_text">Text</string>
+    <string name="group_shape">Tvar a velikost</string>
+    <string name="group_book">V knize</string>
+    <string name="group_about">O této stránce</string>
 </resources>

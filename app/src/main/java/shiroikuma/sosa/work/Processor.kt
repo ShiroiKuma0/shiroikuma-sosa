@@ -131,6 +131,15 @@ object Processor {
         return found.withIndex().any { (i, r) -> r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
     }
 
+    /** How many shots a run would make pages of: those without their pages, and those whose pages were made under another decision of the book. */
+    fun owed(book: Project, all: List<ShotRecord> = records(book)): Int {
+        val records = all.filter { current(book, it) }
+        val missing = book.shots.count { shot -> records.none { it.shot == shot.file } }
+        val found = records.filter { it.found }
+        val (kinds, colourBook) = Pipeline.decide(found, fixes(book))
+        return missing + found.withIndex().count { (i, r) -> untold(r) || r.pages.withIndex().any { (j, p) -> !Pipeline.made(p, kinds[i][j], !colourBook) } }
+    }
+
     /** Whether the book's text pages were cut by an older way of cutting. */
     fun uncut(book: Project): Boolean = records(book).any { r -> r.found && !r.given && r.cutBy != Pipeline.CUT_BY && r.pages.any { it.done && !it.colour } }
 

@@ -114,6 +114,7 @@ import shiroikuma.sosa.sk.SkDialog
 import shiroikuma.sosa.sk.SkMenu
 import shiroikuma.sosa.sk.SkMenuDivider
 import shiroikuma.sosa.sk.SkMenuItem
+import shiroikuma.sosa.sk.SkMenuNote
 import shiroikuma.sosa.sk.SkMenuToggle
 import shiroikuma.sosa.sk.SkPill
 import shiroikuma.sosa.sk.SkRole
@@ -136,7 +137,7 @@ import kotlinx.coroutines.withContext
 /**
  * One book: the way to the camera, and a plain grid of its shots as they were taken — each with
  * its number and its sharpness, the blurred ones framed in the warning's colour — enough to check
- * a capture — or, once “Process the pages” has run, the grid of the pages made from them. A tap on a shot shows it whole; a long press opens its menu (open, select, delete).
+ * a capture — or, once pages are made from them, the grid of those. A tap on a shot shows it whole; a long press opens its menu (open, select, delete).
  * While shots are selected a tap selects, and the selected ones are deleted together.
  *
  * The grid of pages is the review: every page says how it was cut and carries its marks — its shot blurred, corrected by
@@ -146,16 +147,16 @@ import kotlinx.coroutines.withContext
  * [grid] says which grid shows: "shots", "pages", or empty for the pages wherever there are any.
  */
 @Composable
-fun BookScreen(id: String, grid: String, page: Int, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit) {
+fun BookScreen(id: String, grid: String, page: Int, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit, onOpenUi: () -> Unit = {}) {
     // The room is measured, not asked for: folded, this phone still reports the width of its open screen.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-        BookBody(id, grid, page, roomy(maxWidth), onGrid, onBack, onCapture, onShot, onPage, onPageAt, onRetake)
+        BookBody(id, grid, page, roomy(maxWidth), onGrid, onBack, onCapture, onShot, onPage, onPageAt, onRetake, onOpenUi)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit) {
+private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid: (String) -> Unit, onBack: () -> Unit, onCapture: () -> Unit, onShot: (Int) -> Unit, onPage: (Int) -> Unit, onPageAt: (Int) -> Unit, onRetake: (String, String) -> Unit, onOpenUi: () -> Unit) {
     val book = ProjectStore.get(id)
     BackHandler(onBack = onBack)
     if (book == null) { LaunchedEffect(Unit) { onBack() }; return }
@@ -199,6 +200,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     // Which of the two the grid shows: the shots as they were taken, or the pages made from them.
     val records = remember(book.pages, book.shots) { Processor.records(book) }
     val pages = remember(records, book.rightFirst, book.fixes) { Processor.pages(book, records) }
+    // how many shots wait for their pages: the pill that makes them is there only while some do
+    val owed = remember(book, records) { Processor.owed(book, records) }
     val showPages = if (grid.isEmpty()) records.isNotEmpty() else grid == "pages"
     // The pages picked out, by their keys; while any is, a tap picks, and what is set — from the menu — is set for all of them.
     var picked by remember { mutableStateOf(emptySet<String>()) }
@@ -248,7 +251,6 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         SkMenuItem(stringResource(R.string.shots_delete_selected, selected.size), { close(); removing = selected }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
     }
     val working = Processor.running == id
-    val nothing = stringResource(R.string.process_nothing)
     BackHandler(enabled = selecting) { selected = emptySet() }
     BackHandler(enabled = picking) { picked = emptySet() }
     // The page beside the grid may have the whole screen; without a page beside the grid nothing has.
@@ -268,26 +270,33 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     LaunchedEffect(id) { Processor.opened(context, id) }
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(SkUi.color(SkRole.GROUND))) {
-        if (!full) TopBar(book.name, onBack) {
+        if (!full) TopBar(book.name, onBack, note = book.author, onTitle = { details = true }) {
             Box {
                 Icon(
                     Icons.Rounded.MoreVert, stringResource(R.string.book_more), tint = SkUi.color(SkRole.ICON_BUTTON),
-                    modifier = Modifier.skIconFrame().clip(CircleShape).clickable { menu = true }.padding(10.dp).size(24.dp),
+                    // held, it leads to the UI page (白い熊, 2026-12-26), which then leads back here
+                    modifier = Modifier.skIconFrame().clip(CircleShape).combinedClickable(onLongClick = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onOpenUi() }) { menu = true }.padding(10.dp).size(24.dp),
                 )
                 SkMenu(menu, { menu = false }) {
                     SkMenuToggle(stringResource(R.string.book_spread), book.framing == Framing.SPREAD, { on -> ProjectStore.update(id) { it.copy(framing = if (on) Framing.SPREAD else Framing.SINGLE) } },
                         icon = Icons.AutoMirrored.Rounded.MenuBook, tint = SkRole.ICON_MESSAGE)
+                    SkMenuNote(stringResource(R.string.book_spread_note))
                     SkMenuToggle(stringResource(R.string.book_right_first), book.rightFirst, { on -> ProjectStore.update(id) { it.copy(rightFirst = on) } },
                         icon = Icons.Rounded.FormatTextdirectionRToL, tint = SkRole.ICON_CONTACT)
+                    SkMenuNote(stringResource(R.string.book_right_first_note))
                     SkMenuToggle(stringResource(R.string.book_largest), book.captureSize == CaptureSize.LARGEST, { on -> ProjectStore.update(id) { it.copy(captureSize = if (on) CaptureSize.LARGEST else CaptureSize.STANDARD) } },
                         icon = Icons.Rounded.AspectRatio, tint = SkRole.ICON_SHARE)
+                    SkMenuNote(stringResource(R.string.book_largest_note))
                     SkMenuToggle(stringResource(R.string.book_page_numbers), book.pageNumbers, { on -> ProjectStore.update(id) { it.copy(pageNumbers = on) }; if (records.isNotEmpty()) Processor.start(context, id, cutOnly = true) },
                         icon = Icons.Rounded.Pin, tint = SkRole.ICON_MESSAGE)
+                    SkMenuNote(stringResource(R.string.book_page_numbers_note))
                     SkMenuItem(stringResource(R.string.book_language, languageName(book.language)), { menu = false; language = "book" }, icon = Icons.Rounded.Translate, tint = SkRole.ICON_MESSAGE, opens = true)
                     SkMenuDivider()
                     SkMenuItem(stringResource(R.string.book_remake), { menu = false; onGrid("pages"); Processor.remake(context, id) }, icon = Icons.Rounded.RestartAlt, tint = SkRole.ICON_SHARE, enabled = book.shots.isNotEmpty() && Processor.running == null)
+                    // the pages there are, cut once more: nothing is made for it
+                    SkMenuItem(stringResource(R.string.book_recut), { menu = false; onGrid("pages"); Processor.start(context, id, cutOnly = true) }, icon = Icons.Rounded.Crop, tint = SkRole.ICON_SHARE, enabled = records.isNotEmpty() && Processor.running == null)
                     SkMenuItem(stringResource(R.string.book_rename), { menu = false; renaming = true }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
-                    SkMenuItem(stringResource(R.string.details_title), { menu = false; details = true }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
+                    SkMenuItem(stringResource(R.string.book_details), { menu = false; details = true }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
                     SkMenuItem(stringResource(R.string.book_delete), { menu = false; deleting = true }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
                 }
             }
@@ -298,29 +307,32 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         else if (selecting) SelectionBar(stringResource(R.string.shots_selected, selected.size), { selected = emptySet() }) { close -> selectedMenu(close) }
         else FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SkPill(stringResource(R.string.book_capture), main = true, opens = true, icon = Icons.Rounded.PhotoCamera, iconTint = SkUi.color(SkRole.BOOK_CAPTURE_ICON), onClick = { ProjectStore.insertAfter.remove(id); onCapture() })
-            if (working) SkPill(stringResource(R.string.book_process_show), icon = Icons.Rounded.AutoFixHigh, iconTint = SkUi.color(SkRole.ICON_SHARE)) { Processor.show() }
-            else SkPill(stringResource(R.string.book_process), icon = Icons.Rounded.AutoFixHigh, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = book.shots.isNotEmpty() && Processor.running == null) {
-                // The dialog is for work: where every page is made already, a word says so, and only the cut is looked over.
-                if (Processor.due(book)) Processor.start(context, id) else { Processor.start(context, id, cutOnly = true); SkToast.show(nothing) }
+            // The pages are made behind the shots by themselves (白い熊, 2026-12-26): the pill that makes them is there only while
+            // shots wait for it, and says how many; while the work runs it says how far that is, and leads to its dialog.
+            if (working) SkPill(
+                when (Processor.step) {
+                    Processor.FINDING -> stringResource(R.string.process_finding, Processor.done, Processor.total)
+                    Processor.MAKING -> stringResource(R.string.process_making, Processor.done, Processor.total)
+                    Processor.READING -> stringResource(R.string.process_reading, Processor.done, Processor.total)
+                    else -> stringResource(R.string.process_cutting)
+                },
+                opens = true, icon = Icons.Rounded.AutoFixHigh, iconTint = SkUi.color(SkRole.ICON_SHARE),
+            ) { Processor.show() }
+            else if (owed > 0) SkPill(stringResource(R.string.book_make, owed), icon = Icons.Rounded.AutoFixHigh, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = Processor.running == null) {
+                Processor.start(context, id)
                 onGrid("pages")
             }
             if (showPages) SkPill(stringResource(R.string.book_export), opens = true, icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = (!working || Processor.step == Processor.READING) && pages.any { it.file != null && !it.out }) { shiroikuma.sosa.work.Exporter.open(id) }
-            if (showPages) SkPill(stringResource(R.string.book_show_shots), icon = Icons.Rounded.Collections, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { picked = emptySet(); onGrid("shots") }
-            else SkPill(stringResource(R.string.book_show_pages), icon = Icons.AutoMirrored.Rounded.MenuBook, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { onGrid("pages") }
+            SkPill(stringResource(R.string.book_details), opens = true, icon = Icons.Rounded.Sell, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { details = true }
+            // which of the two grids shows, and that there are two
+            if (book.shots.isNotEmpty()) Segments(
+                listOf(Segment(stringResource(R.string.book_grid_pages, pages.size)), Segment(stringResource(R.string.book_grid_shots, book.shots.size))), chosen = if (showPages) 0 else 1,
+            ) { if (it == 0) onGrid("pages") else { picked = emptySet(); onGrid("shots") } }
         }
-        if (working) Text(
-            when (Processor.step) {
-                Processor.FINDING -> stringResource(R.string.process_finding, Processor.done, Processor.total)
-                Processor.MAKING -> stringResource(R.string.process_making, Processor.done, Processor.total)
-                Processor.READING -> stringResource(R.string.process_reading, Processor.done, Processor.total)
-                else -> stringResource(R.string.process_cutting)
-            },
-            color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-        )
         val blurred = book.shots.count { book.blurred(it, share, median, edge) }
         // Over the pages stands the head that narrows them; it says how many there are, and of which kinds.
         val narrowing = showPages && pages.isNotEmpty() && book.shots.isNotEmpty()
-        val summary = if (book.shots.isEmpty()) stringResource(R.string.book_no_shots)
+        val summary = if (book.shots.isEmpty()) ""
         else if (showPages && pages.isEmpty()) stringResource(R.string.book_no_pages)
         else if (showPages) ""
         else stringResource(R.string.book_summary, book.shots.size, blurred)
@@ -329,6 +341,15 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
             listOf(summary, writing).filter { it.isNotEmpty() }.joinToString("  ·  "),
             color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
+        // a book without a shot says in three steps how it becomes one
+        if (book.shots.isEmpty()) Text(stringResource(R.string.book_steps), color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        // what wants a look stands first: a tap narrows the grid to it, a second one takes that back
+        if (narrowing) {
+            val bad = remember(pages, book.shots, book.language, Processor.read) { pages.count { Review.has(it, Review.BAD, book) } }
+            val soft = remember(pages, book.shots, share, edge) { pages.count { Review.has(it, Review.BLURRED, book) } }
+            fun only(mark: String) { Review.kind = null; Review.only = if (Review.only == setOf(mark)) emptySet() else setOf(mark) }
+            Attention(bad, soft, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), badOn = Review.BAD in Review.only, blurredOn = Review.BLURRED in Review.only, onBad = { only(Review.BAD) }, onBlurred = { only(Review.BLURRED) })
+        }
         if (narrowing) PageFilters(book, pages, passing.size, head)
         if (narrowing && passing.isEmpty()) Text(stringResource(R.string.filter_nothing), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         if (showPages && !selecting) LazyVerticalGrid(
@@ -605,8 +626,9 @@ private fun PageFilters(book: shiroikuma.sosa.project.Project, pages: List<BookP
     )
     val tokens = kinds.filter { it.on && !it.fixed } + marks.filter { it.on }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        FilterShareBar(states, kind, { Review.kind = it })
         FilterRow(head, tokens, groups, found, pages.size, onClear = { Review.clear() })
+        // the bar of the kinds' shares says nothing by itself: it shows with the filters that explain it
+        if (head.open) FilterShareBar(states, kind, { Review.kind = it })
         if (head.open) FilterFoldUnder(head, groups, onClear = { Review.clear() }, modifier = Modifier.padding(bottom = 6.dp))
     }
 }
@@ -640,7 +662,9 @@ private fun PageCell(page: BookPage, number: Int, blurred: Boolean, bad: Boolean
         if (picked) Icon(Icons.Rounded.CheckCircle, null, tint = SkUi.color(SkRole.MARK_ON), modifier = Modifier.align(if (blurred || bad) Alignment.BottomStart else Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)))
         else if (page.fix?.shaped == true) Icon(Icons.Rounded.Crop, stringResource(R.string.page_mark_hand), tint = SkUi.color(SkRole.PAGE_HAND),
             modifier = Modifier.align(if (blurred || bad) Alignment.BottomStart else Alignment.TopEnd).padding(3.dp).size(22.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(2.dp))
-        Text(
+        // a page cut as the book's pages usually are says nothing of it: the words would lie over its foot on nearly every cell
+        val usual = page.page?.let { it.done && it.error.isEmpty() && it.file.isNotEmpty() && it.how == Cut.USUAL && !it.leftOut } == true
+        if (!usual) Text(
             pageHow(page), color = SkUi.color(if (failed) SkRole.SHOT_BLURRED else SkRole.SHOT_SHARP), fontSize = note,
             modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 4.dp),
         )

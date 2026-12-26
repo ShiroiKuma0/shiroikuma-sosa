@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 
 // A menu shows at a glance which lines can be pressed: every action is a full-width outlined pill
@@ -107,6 +108,13 @@ fun SkMenuToggle(
             modifier = Modifier.weight(1f).padding(end = 8.dp))
         SkSwitch(checked, null, small = true)
     }
+}
+
+/** A word of explanation under a row of a menu — a toggle, most of all: small, in the note's colour, under the row's label. */
+@Composable
+fun SkMenuNote(text: String, modifier: Modifier = Modifier) {
+    Text(text, color = SkUi.color(SkRole.TEXT_NOTE), fontSize = (SkUi.size(SkSize.NOTE_SIZE) - 1).sp, lineHeight = (SkUi.size(SkSize.NOTE_SIZE) + 2).sp,
+        modifier = modifier.widthIn(max = 300.dp).padding(start = 56.dp, end = 12.dp, bottom = 5.dp))
 }
 
 /** The line a menu opens with — a name, a count, a time: plain text, unframed. */

@@ -101,6 +101,8 @@ class MainActivity : ComponentActivity() {
                 // Where the app is: "books", "book", "shot", "page", "capture" or "ui", with the book and the shot it is at.
                 var screen by rememberSaveable { mutableStateOf("books") }
                 var book by rememberSaveable { mutableStateOf("") }
+                // where the UI page was opened from, and leads back to: the list of books, or a book (its menu button, held)
+                var uiFrom by rememberSaveable { mutableStateOf("books") }
                 var shot by rememberSaveable { mutableStateOf(0) }
                 var page by rememberSaveable { mutableStateOf(0) }
                 // The page shown is held by what it is, not by its place alone: a retake of one page puts a shot into the book, and
@@ -163,8 +165,9 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(status))
                         Box(Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                             when (screen) {
-                                "ui" -> SkUiScreen(onBack = { screen = "books" }, onOpenAppSettings = null)
+                                "ui" -> SkUiScreen(onBack = { screen = uiFrom }, onOpenAppSettings = null)
                                 "book" -> BookScreen(book, grid, page, onGrid = { grid = it }, onBack = { screen = "books" }, onCapture = { screen = "capture" }, onShot = { shot = it; screen = "shot" },
+                                    onOpenUi = { uiFrom = "book"; screen = "ui" },
                                     onPage = { page = it; screen = "page" }, onPageAt = { page = it },
                                     onRetake = { file, side -> retake = file; retakeSide = side; retakeFrom = "book"; screen = "retake" })
                                 "page" -> PageScreen(book, page, onBack = { screen = "book" }, onIndex = { page = it }, onShot = { shot = it; screen = "shot" },
@@ -177,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                     screen = retakeFrom
                                 })
                                 "capture" -> CaptureScreen(book, onBack = { screen = "book" })
-                                else -> BooksScreen(onOpen = { book = it; grid = ""; page = 0; screen = "book" }, onOpenUi = { screen = "ui" })
+                                else -> BooksScreen(onOpen = { book = it; grid = ""; page = 0; screen = "book" }, onOpenUi = { uiFrom = "books"; screen = "ui" })
                             }
                         }
                         Box(Modifier.fillMaxWidth().windowInsetsBottomHeight(WindowInsets.navigationBars).background(navigation))

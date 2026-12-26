@@ -203,7 +203,7 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
                         SkMenuItem(stringResource(R.string.book_open), { menuFor = null; open(book.id) }, icon = Icons.Rounded.Visibility, opens = true)
                         SkMenuItem(stringResource(R.string.shot_select), { menuFor = null; selected = setOf(book.id) }, icon = Icons.Rounded.CheckCircle, tint = SkRole.ICON_CONTACT)
                         SkMenuItem(stringResource(R.string.book_rename), { menuFor = null; renaming = book.id }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
-                        SkMenuItem(stringResource(R.string.details_title), { menuFor = null; details = book.id }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
+                        SkMenuItem(stringResource(R.string.book_details), { menuFor = null; details = book.id }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
                         SkMenuItem(stringResource(R.string.book_export), { menuFor = null; Exporter.open(book.id) }, icon = Icons.Rounded.PictureAsPdf, tint = SkRole.ICON_SHARE, opens = true, enabled = !busy && pages)
                         SkMenuItem(stringResource(R.string.book_to_top), { menuFor = null; ProjectStore.place(book.id, books.firstOrNull()?.id) }, icon = Icons.Rounded.VerticalAlignTop, tint = SkRole.ICON_SHARE, enabled = books.firstOrNull()?.id != book.id)
                         SkMenuItem(stringResource(R.string.book_to_end), { menuFor = null; ProjectStore.place(book.id, null) }, icon = Icons.Rounded.VerticalAlignBottom, tint = SkRole.ICON_SHARE, enabled = books.lastOrNull()?.id != book.id)
