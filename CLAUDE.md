@@ -539,7 +539,7 @@ In the user-visible text a scan project is a “book” (本).
   text away. A page with nothing set by hand any more is a read page again; a text that came with a PDF stays given.
   Corrections fall only with a retake. After a change the screen calls `Processor.texts()`.
   **The page is never made smaller for the keyboard**: `Zoomable` is moved up (`lift`) as far as the open line needs;
-  +001 and +002 padded the view by the keyboard, which refitted the page. `ui/TextReview` (“Review the text”) shows
+  +001 and +002 padded the view by the keyboard, which refitted the page. `ui/TextReview` (“Check the text”) shows
   the page over its text laid out as the page is, one sheet under one zoom and one place for both halves, the bar
   between them carried by hand (`review_split` in the app's preferences). A page of lines that run downwards has
   the halves side by side, text on the left (`across`, `review_split_across`). In the review a line is corrected where it stands in the
@@ -567,7 +567,7 @@ In the user-visible text a scan project is a “book” (本).
   from the given text — the page stays one that is read, and after a remake a line that reads the same stays confirmed while
   one that reads otherwise is doubted again. Never keep a confirmation in the given text: that would make more than half of a
   book's pages given by hand, and such a page is never read again. A confirmed line counts as sure everywhere (`lines`,
-  `placed`, `kept`). The tick on a picked line's label confirms that line, “Text is right” (a pill of the page, and in “Review
+  `placed`, `kept`). The tick on a picked line's label confirms that line, “Text is right” (a pill of the page, and in “Check
   the text”) the marked lines of the page as they lie within its cut; the filter “Doubted lines” goes by the same lines. It
   goes through `undoable`, which remembers both files; “Read the text again” throws it away; it falls with the shot, by its
   name. On 白い熊's two books 109 of 201 and 182 of 231 pages had a mark when this was built.
