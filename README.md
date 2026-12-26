@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.12.0+001`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.13.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -58,7 +58,7 @@ with it.
 - **See what was read, on the page itself.** Tap a line and its reading stands above it, while
   a veil lies over everything the reader did not read — a missed line is print on grey. A
   pencil opens the line for correcting; a finger held on a missed line adds it; rings at a
-  line's ends fit its frame to the print. “Review the text” puts the page and its text side by side,
+  line's ends fit its frame to the print. “Check the text” puts the page and its text side by side,
   one sheet under one zoom, with a bar between them to carry — above and below for lines that
   run along, left and right for Japanese that runs downwards. There a line is corrected where
   it stands in the text, the arrow keys lead from line to line, and “As read” puts a reading
@@ -85,8 +85,14 @@ with it.
   paper.
 - **A book's details travel in its PDF.** Title, author, tags, language, published, date and
   publisher, as Calibre keeps them: written into the exported file, read out of one taken in.
-- **The pills of a page stand where you put them.** Hold one and carry it; the others make
-  room as it goes.
+- **A page shows its picture first.** Under it only what is needed most — the arrows to the
+  page before and after, “All pages”, “Trim”, “Retake”, “Check the text” — and everything else
+  behind “More”, a panel under plain headings that comes up from the foot.
+- **What needs a look is always in sight.** “Reads badly” and “Blurred” stand above the pages,
+  bright red while there is such a page: a tap shows only those, or goes on to the next one.
+- **Buttons that say what they do.** “Make the missing pages” shows only while shots wait for
+  their pages, and says how many; “Title, author, tags” opens the book's details; every switch
+  of a book's menu has a line of explanation, and an empty book shows the three steps to a PDF.
 - **A list of the lines to look at.** A line the reader was not sure of carries a mark; the filter
   “Doubted lines” shows the pages that have one. A reading that is right is confirmed with a tick
   — or the whole page with “Text is right” — and the page leaves the list.
