@@ -33,14 +33,16 @@ import shiroikuma.sosa.work.Texts
 /**
  * What a book says of itself in its file (白い熊, 2026-12-23): title, author, tags, language, when it was published,
  * the day it came into the library, its publisher — the fields Calibre keeps, written into the exported PDF and read
- * out of one that is taken in (`export.Tags`). The title is the book's name, the author the one the export asks for.
+ * out of one that is taken in (`export.Tags`). The title is the book's name, the author the one the export asks for;
+ * the subtitle stands beside the title in the name of the exported file, and behind it in the file's own title.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DetailsDialog(id: String, onDismiss: () -> Unit) {
     val book = ProjectStore.get(id) ?: run { onDismiss(); return }
     val now = remember(id) { Exporter.tags(book) }
-    var title by remember(id) { mutableStateOf(now.title) }
+    var title by remember(id) { mutableStateOf(book.name) }
+    var subtitle by remember(id) { mutableStateOf(book.subtitle) }
     var author by remember(id) { mutableStateOf(now.author) }
     var tags by remember(id) { mutableStateOf(now.tags) }
     var language by remember(id) { mutableStateOf(now.language) }
@@ -50,7 +52,7 @@ fun DetailsDialog(id: String, onDismiss: () -> Unit) {
     fun keep() {
         ProjectStore.update(id) {
             it.copy(
-                name = title.trim().ifBlank { it.name }, author = author.trim(), tags = tags.split(',').map { t -> t.trim() }.filter { t -> t.isNotEmpty() }.joinToString(", "),
+                name = title.trim().ifBlank { it.name }, subtitle = subtitle.trim(), author = author.trim(), tags = tags.split(',').map { t -> t.trim() }.filter { t -> t.isNotEmpty() }.joinToString(", "),
                 // what only repeats the language the text is read in, or the day the book was begun, is not kept: it follows them
                 tongue = language.trim().takeIf { l -> l != (it.language.takeIf { b -> b in Texts.LANGUAGES } ?: "") } ?: "",
                 published = published.trim(), added = date.trim().takeIf { d -> d != Exporter.tags(it.copy(added = "")).date } ?: "", publisher = publisher.trim(),
@@ -70,6 +72,7 @@ fun DetailsDialog(id: String, onDismiss: () -> Unit) {
             SkTextField(value, { set(it.take(400)) }, singleLine = true, hint = hint)
         }
         field(R.string.details_name, title, stringResource(R.string.book_name_hint)) { title = it }
+        field(R.string.details_subtitle, subtitle, stringResource(R.string.details_subtitle_hint)) { subtitle = it }
         field(R.string.details_author, author, stringResource(R.string.details_author_hint)) { author = it }
         field(R.string.details_tags, tags, stringResource(R.string.details_tags_hint)) { tags = it }
         field(R.string.details_language, language, stringResource(R.string.details_language_hint)) { language = it.take(16) }

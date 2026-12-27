@@ -261,7 +261,6 @@
     <string name="book_delete">Delete the book</string>
     <string name="book_delete_ask">“%1$s” and its %2$d shots will be deleted forever.</string>
     <string name="book_delete_confirm">Delete forever</string>
-    <string name="book_shots">Shots: %1$d</string>
     <string name="book_summary">Shots: %1$d · blurred: %2$d</string>
     <string name="book_writing">Being written: %1$d</string>
     <string name="book_capture">Capture</string>
@@ -328,14 +327,14 @@
     <string name="sk_diag_capture_note">One row per shot: the focus state at the press, the wait for the focus, the time the camera took, and the time to write and measure the file. Also what the camera says of itself when it starts. No picture is recorded.</string>
     <string name="sk_diag_kind_capture">Capture timing</string>
     <string name="book_blurred">Blurred: %1$d</string>
-    <string name="books_total">Books: %1$d · shots: %2$d</string>
+    <string name="books_total">Books: %1$d · pages: %2$d</string>
     <string name="sk_ui_sec_books">Books</string>
     <string name="sk_role_book_ui_icon">Icon of the way to this page</string>
     <string name="sk_role_book_new_icon">“New book”: icon</string>
     <string name="sk_role_book_icon">Book without a shot: icon</string>
     <string name="sk_role_book_cover_frame">Book: frame of its first shot</string>
     <string name="sk_role_book_date">Book: date</string>
-    <string name="sk_role_book_shots">Book: number of shots</string>
+    <string name="sk_role_book_shots">Book: number of pages</string>
     <string name="sk_role_book_blurred">Book: number of blurred shots</string>
     <string name="sk_role_book_capture_icon">“Capture”: icon</string>
     <string name="capture_scan">Scan</string>
@@ -547,7 +546,6 @@
     <string name="export_size">About %1$s</string>
     <string name="export_size_wait">Working out the size…</string>
     <string name="export_choose">Choose the directory</string>
-    <string name="export_choose_note">The file takes the book\'s title as its name.</string>
     <string name="export_writing_title">Writing the PDF</string>
     <string name="export_writing">Page %1$d of %2$d</string>
     <string name="export_result">%1$d pages · %2$s</string>
@@ -616,6 +614,7 @@
     <string name="sk_backup_copies_note">Off: such a book is left out. On: it comes in beside the one here, marked “from the backup” in its title.</string>
     <string name="sk_backup_copy_name">%1$s (from the backup)</string>
     <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_pages">Pages: %1$d</string>
     <string name="book_details">Title, author, tags</string>
     <string name="book_make">Make the missing pages (shots: %1$d)</string>
     <string name="book_recut">Cut the pages again</string>
@@ -629,7 +628,6 @@
     <string name="attention_bad">Reads badly: %1$d</string>
     <string name="attention_blurred">Blurred: %1$d</string>
     <string name="page_of">Page %1$d of %2$d</string>
-    <string name="page_all">All pages</string>
     <string name="page_more">More</string>
     <string name="kind_text">Text</string>
     <string name="kind_grey">Grey</string>
@@ -643,4 +641,40 @@
     <string name="group_shape">Shape and size</string>
     <string name="group_book">In the book</string>
     <string name="group_about">About this page</string>
+    <!-- Which pages face each other: set by hand, and said to a reader in the exported PDF (0.14.0). -->
+    <string name="page_face_left">Left page</string>
+    <string name="page_face_right">Right page</string>
+    <string name="page_face_alone">Alone</string>
+    <string name="pages_pair">Pair as left and right (%1$d)</string>
+    <string name="pages_alone">Stand alone (%1$d)</string>
+    <string name="page_pair_with">Pair with…</string>
+    <string name="page_pair_pick">Tap the page that faces page %1$d — the one right before or after it. A tap on page %1$d itself leaves it.</string>
+    <string name="page_pair_made">Page %1$d paired with page %2$d.</string>
+    <string name="page_pair_apart">Pages %1$d and %2$d are not next to each other. Only two pages in a row can face each other.</string>
+    <string name="page_pair_left">Not paired.</string>
+    <string name="page_pair_from">Pair the pages from here</string>
+    <string name="book_pair">Pair the single pages</string>
+    <string name="book_pair_text">Pages that were photographed one by one, or came out of a PDF, are put together two by two as left and right pages. The exported PDF says so, and a reader that shows two pages side by side keeps them together. Spreads photographed as one stay as they are; a page wider than high stands alone.</string>
+    <string name="book_pair_first">The first page stands alone</string>
+    <string name="book_pair_do">Pair</string>
+    <string name="book_pair_undo">Undo the pairing</string>
+    <string name="book_pair_done">Pairs in the book: %1$d</string>
+    <!-- The name of the exported file, a book's subtitle, and the marks of the pages that face each other (0.14.1). -->
+    <string name="details_subtitle">Subtitle</string>
+    <string name="details_subtitle_hint">Subtitle of the book</string>
+    <string name="export_name">File name</string>
+    <string name="sk_ui_sec_filename">Name of the exported file</string>
+    <string name="name_rules_row">How the file is named</string>
+    <string name="name_rules_note">The exported PDF is offered under a name in the library\'s form: title, subtitle, authors, the library\'s marks with the number of the language, the year published, the tags. A part the book does not have is left out.</string>
+    <string name="name_rules_example">For example: %1$s</string>
+    <string name="name_rules_always">Always there</string>
+    <string name="name_rules_between">Between title and subtitle</string>
+    <string name="name_rules_languages">Numbers of the languages</string>
+    <string name="name_rules_code">Language (cs, en, ja …)</string>
+    <string name="name_rules_number">Number</string>
+    <string name="name_rules_add">Add a language</string>
+    <string name="name_rules_remove">Remove</string>
+    <string name="name_rules_defaults">Defaults</string>
+    <string name="sk_role_page_pair">Pages that face each other: the bar at the spine</string>
+    <string name="attention_unpaired">Not in a pair: %1$d</string>
 </resources>

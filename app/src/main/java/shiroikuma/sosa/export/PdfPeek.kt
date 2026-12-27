@@ -21,7 +21,8 @@ object PdfPeek {
     class Image(val number: Int, val width: Int, val height: Int, val jpeg: Boolean, val at: Long, val length: Long, val fax: Boolean = false)
 
     class Found(val images: List<Image>, /** Width and height of each page that says its own size, in points of 1/72 inch. */ val boxes: List<DoubleArray>, val title: String, val author: String, /** What the file says of the book beside these: its block of XMP, and its plain keywords. */ val tags: Tags = Tags(),
-        /** For each page of [boxes], where what it draws lies in the file, pressed: the place and the length; null where that is not plain. */ val contents: List<LongArray?> = emptyList())
+        /** For each page of [boxes], where what it draws lies in the file, pressed: the place and the length; null where that is not plain. */ val contents: List<LongArray?> = emptyList(),
+        /** The sides of the file's pages as this app writes them ([Pdf.SIDES]): a letter a page, `L`, `R` or `S`; empty where the file does not say. */ val sides: String = "")
 
     /** The file through a window that moves along it. */
     private class Window(file: File) : AutoCloseable {
@@ -78,6 +79,9 @@ object PdfPeek {
     private val FLATE = Regex("/Filter\\s*(/FlateDecode(?![A-Za-z])|\\[\\s*/FlateDecode\\s*])")
     private val BOX = Regex("/MediaBox\\s*\\[\\s*(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s+(-?[\\d.]+)\\s*]")
 
+    /** The pages' sides in the file's description, as [Pdf] writes them: letters in brackets, nothing else. */
+    private val SIDES = Regex("/" + Pdf.SIDES + "\\s*\\(([SLR]+)\\)")
+
     /** A text of the file's description: in brackets or in hexadecimal, in UTF-16 behind its mark or in the plain alphabet. */
     private fun text(dict: String, key: String): String {
         val at = Regex("/$key\\s*").find(dict)?.range?.last?.plus(1) ?: return ""
@@ -109,7 +113,7 @@ object PdfPeek {
 
     /** What the [file] shows of itself; [go] is asked now and then and ends the look where it says no. */
     fun read(file: File, go: () -> Boolean = { true }): Found = Window(file).use { w ->
-        val images = ArrayList<Image>(); val boxes = ArrayList<DoubleArray>(); val masks = HashSet<Int>(); var title = ""; var author = ""; var keywords = ""; var xmp = Tags()
+        val images = ArrayList<Image>(); val boxes = ArrayList<DoubleArray>(); val masks = HashSet<Int>(); var title = ""; var author = ""; var keywords = ""; var xmp = Tags(); var sides = ""
         val draws = ArrayList<Int>(); val pressed = HashMap<Int, LongArray>()
         var locked = false       // a file under a key: its texts are not readable
         var p = 0L
@@ -159,14 +163,15 @@ object PdfPeek {
                 text(dict, "Title").takeIf { it.isNotEmpty() }?.let { title = it }
                 text(dict, "Author").takeIf { it.isNotEmpty() }?.let { author = it }
                 text(dict, "Keywords").takeIf { it.isNotEmpty() }?.let { keywords = it }
+                SIDES.find(dict)?.let { sides = it.groupValues[1] }
             }
             p = end
         }
-        if (locked) { title = ""; author = ""; keywords = ""; xmp = Tags() }
+        if (locked) { title = ""; author = ""; keywords = ""; xmp = Tags(); sides = "" }
         // the block of XMP first, the plain fields where it says nothing
         title = xmp.title.ifBlank { title }; author = xmp.author.ifBlank { author }
         // a picture that only says how see-through another one is, is not a page's picture
-        Found(images.filter { it.number !in masks }, boxes, title, author, xmp.copy(title = title, author = author, tags = xmp.tags.ifBlank { keywords }), draws.map { pressed[it] })
+        Found(images.filter { it.number !in masks }, boxes, title, author, xmp.copy(title = title, author = author, tags = xmp.tags.ifBlank { keywords }), draws.map { pressed[it] }, sides)
     }
 
     /**

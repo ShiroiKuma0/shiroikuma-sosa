@@ -42,9 +42,9 @@ next one starts; `CHANGELOG-shiroikuma.md` says which stages are in.
   `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew buildFork < /dev/null`
 - `assembleRelease` alone compiles and signs without copying or counting — use it for checks.
 - Unit tests: `./gradlew testDebugUnitTest`.
-- Signing reads the gitignored `keystore.properties`, which names the keystore
-  (`~/.android-keystores/sosa.jks`, alias `sosa`) and a password file outside the tree. No
-  password is ever written here, in a commit or in a chat.
+- Signing reads the gitignored `keystore.properties` (mode 600), which names the keystore
+  (`~/.android-keystores/sosa.jks`, alias `sosa`) and holds its passwords. No password is ever
+  written here, in a commit or in a chat.
 - The compile SDK is 37.2; CameraX is 1.7.0; OpenCV is 4.12.0 (the official `org.opencv:opencv`).
 - The page pipeline on the PC, over the test shots of `.scratch/stage2/in` (from `.scratch/stage3`):
   `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ~/git/shiroikuma-sosa/gradlew -q run --args="<shots> <out> <model.onnx> <book>…" < /dev/null`;
@@ -69,7 +69,7 @@ next one starts; `CHANGELOG-shiroikuma.md` says which stages are in.
 | `org.fairscan.imageprocessing` (beside `shiroikuma`) | FairScan's sources, unchanged — never edit them; credit in `licenses/NOTICE.txt` |
 | `ui` | the list of books, one book's grid of shots or of pages — the grid of pages is the review —, one shot, one page with what is set for it by hand (`PagePane`; `CutEditor`, the frame of the cut with its magnifier) |
 | `diag` | the diagnostics: the timing trace of the capture |
-| `export` | the book as a PDF: `G4` (a black-and-white picture as fax, CCITT Group 4), `Pdf` (the writer, straight through to a stream) — both pure Kotlin, unit-tested —, `Export` (a book's pages into the file, the qualities, the estimate of the size, the look of a dense page), and `PdfPeek` (a light look into a PDF that is taken in: its pictures, its pages' sizes, title and author — pure Kotlin, unit-tested). Kotlin on OpenCV only — **nothing of Android here either**: the harness writes the test books with it (`EXPORT=1`) |
+| `export` | the book as a PDF: `BookName` (the name the file is offered under — pure Kotlin, unit-tested), `G4` (a black-and-white picture as fax, CCITT Group 4), `Pdf` (the writer, straight through to a stream) — both pure Kotlin, unit-tested —, `Export` (a book's pages into the file, the qualities, the estimate of the size, the look of a dense page), and `PdfPeek` (a light look into a PDF that is taken in: its pictures, its pages' sizes, title and author — pure Kotlin, unit-tested). Kotlin on OpenCV only — **nothing of Android here either**: the harness writes the test books with it (`EXPORT=1`) |
 
 The segmentation model is `app/src/main/assets/fairscan-segmentation-model.onnx`.
 
@@ -262,8 +262,9 @@ In the user-visible text a scan project is a “book” (本).
   stays beside its picture through a remake, and says so. A remake of a book of 131 shots is 3.5 minutes of making and
   about 11 of reading on the phone — the reading is what is waited for.
 - **A page shows its picture, a foot, and the rest behind “More”** (0.13.0+000; 白い熊, 2026-12-26: for a lay user;
-  `PagePane` in `PageScreen.kt`): the foot holds what is wrong with the page in red (`warn`), the row previous · “All
-  pages” · next (`SignButton`; beside the grid the place “Page n / N” instead of the pill) and the pills of `FOOT_PILLS` —
+  `PagePane` in `PageScreen.kt`): the foot holds what is wrong with the page in red (`warn`), the other pages as a row of small
+  pictures pushed sideways (`PageStrip`, 0.13.0+001: those that pass the review, the page shown in the middle; beside the
+  grid two arrows and the place “Page n / N” instead) and the pills of `FOOT_PILLS` —
   trim, retake, the text — with “More”. “More” — or a drag upwards — lays the panel bare (`panel`; `PullUp` with `scroll`,
   so that the panel scrolls under the finger): the other pills under the headings of `PANEL`, in a fixed order, and “About
   this page” last. A new pill of the page is added with `pill("<key>") { … }` and its key put into `FOOT_PILLS` or under a
@@ -272,12 +273,15 @@ In the user-visible text a scan project is a “book” (本).
   fell off. The order by carrying of 0.10.0 (`ui/Pills.kt`, `pills_page`) is gone on 白い熊's word.
 - **Pages that read badly and blurred pages are always in sight** (0.13.0+000; 白い熊, 2026-12-26; `Attention` in
   `Common.kt`): two pills, “Reads badly: N” first and “Blurred: N” second, red, bold and thickly framed while there is
-  such a page, dim otherwise. Above the grid of pages a tap narrows the review to them (`Review.only`) and a second tap
+  such a page, dim otherwise, and small enough to stand side by side on the folded screen. Above the grid of pages a tap narrows the review to them (`Review.only`) and a second tap
   takes that back; at the head of a page's own screen a tap goes to the next such page, round to the first.
 - **The pill that makes pages shows only while shots are owed their pages** (0.13.0+000; `Processor.owed`), and says how
   many; while a run is on it carries the step and opens the dialog. Never a pill that does nothing when pressed. “Cut the
   pages again” and “Make all pages again” are in the book's ⋮ menu, where every switch has a line that says what it does
   (`SkMenuNote`).
+- **The list of books counts pages, not shots** (0.13.0+001; 白い熊, 2026-12-26; `Processor.count`): a book's row and the
+  line above the list — the pages made, and two, or one by the book's framing, for a shot not made yet, as the capture
+  screen counts.
 - **A long press on a book's ⋮ opens the UI page** (0.13.0+000; 白い熊, 2026-12-26), and the way back leads to that book
   (`uiFrom` in `MainActivity`).
 - **A page's cell names its cut only where it is not the usual one** (0.13.0+000; `PageCell`): the label's ground covered
@@ -291,6 +295,41 @@ In the user-visible text a scan project is a “book” (本).
   so that a book taken in and written again stays the same file; a day is written as a moment at midnight and read
   back as the day. After a change, write a file with `TAGS=<out.pdf> <picture.jpg>` in the harness and read it with
   `ebook-meta` and `pdfinfo -meta`.
+- **The file says which pages face each other** (0.14.0+000; 白い熊, 2026-12-27; `Pdf.SIDES`, `Export.sides`, `BookPage.face`,
+  `Fix.face`, `project/Facing`): one entry of the description, `/SKSides (SLRLR…)`, a letter a page in the order of the
+  pages — `L`, `R`, or `S` for a page that stands alone —, its length the number of pages written; none for a book without
+  a left or a right page. 白い熊 書籍閲覧 reads it (pdfium's `FPDF_GetMetaText`, which is why it lies in the description
+  and not in the XMP block or the catalogue) and shows an `L` with the `R` right behind it as one row — the `R` first in a
+  book read from the right. **The form is a contract with that app: change it only together with its chat.** A page's
+  side is its spread's (`BookPage.found`: the record's side, or `Shot.only`), or the one set by hand (`Fix.face`, which
+  like the kind outlives a retake and is no part of `Fix.hand` — nothing is made anew for it, and the screens do not call
+  `Processor.fixed` for it). By hand in five ways — one page (`page_face` in the panel), a page with the page beside it
+  (0.14.1+002: “Pair with…” in a page's menu, then a tap on the other; `pairWith`, `pairTo`, `Facing.pair` — only two pages
+  in a row, and a page that one of them faced until then stands alone), the picked pages, from a page on,
+  the whole book (`BookScreen`: `face`, `facing`, the dialog behind `pairing`) —, all by `Facing`: two by two, one left
+  over alone, a page wider than high alone, photographed spreads untouched. The import keeps the letters of a file of
+  this app's making as `Fix.face` of its pages (`PdfPeek.Found.sides`), so that the book written again is the same file.
+  No `/PageLayout`: the reader cannot read it, and it makes other viewers open the file in two pages unasked. After a
+  change, write a file with text and sides (`OCRPDF=` with `OCRSIDES=SLR…`), run it three times round with `ROUND=` in
+  every quality, and compare with `cmp`; `SIDES=<out.pdf> <letter>:<picture>…` writes a sample by hand. The two samples
+  the reader's chat was given lie in `.scratch/sides/`.
+- **The exported file's name is put together by `export/BookName`** (0.14.1+000; 白い熊, 2026-12-27; pure Kotlin, unit-tested
+  with 白い熊's own example): `<title>; <subtitle> (<authors>) -- [06][607][<number of the language>] (<year>) <tags>.pdf`. A
+  part the book does not have is left out with its brackets, `[06][607]` stays in any case; a colon anywhere in the name
+  becomes a semicolon, whatever the rules say (0.14.1+001; 白い熊: the semicolon is the default between title and
+  subtitle, 0.14.1+000 had a comma); too long (`MOST`, 240 bytes — the text file beside it has a name as long), the subtitle is shortened
+  first, then the title. The rules — the part that is always there, what stands between title and subtitle, the numbers
+  of the languages — are set in the section “Name of the exported file” of the UI page (`ui/FileNameSection`), kept in
+  the app's preferences (`name_always`, `name_between`, `name_numbers`; `Exporter.rules`). The export's dialog shows the
+  name in a field (`Exporter.offered`); what is typed there holds for that export only (`BookName.typed`).
+- **A book's subtitle is a field of its own** (`Project.subtitle`; 0.14.1+000): beside the title in the file's name, and
+  behind it and a colon in the title the PDF says of itself (`Project.full`). A PDF taken in keeps its whole title as the
+  book's name — nothing is split —, so that the book written again is the same file.
+- **Pairs are seen at the spine** (0.14.1+000; `Facing.joined`, `ui.Spine`, the role `PAGE_PAIR`): a bar on the edge where
+  the other page of a pair lies, in the grid of pages and in `PageStrip`; a left or right page without the other wears it
+  in the warning's colour. `Facing.joined` pairs as the reader of the file does — pages left out do not count. “Not in a
+  pair: N” (`ui.PairPill`, in the row of `Attention`) only frames those pages; it never narrows the grid (白い熊,
+  2026-12-27: the pages around them are what they are judged by).
 - **The capture screen counts pages** (made pages, and two — or one, by the book's framing — for a shot not made yet),
   the shots under it.
 - **A page's cell in the grid says its place in the book**, and under it, smaller, its shot and side (`PageCell`).

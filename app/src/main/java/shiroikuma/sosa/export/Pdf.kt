@@ -45,9 +45,13 @@ class Words(val ax: Double, val ay: Double, val bx: Double, val by: Double, val 
  *
  * A page can carry its text ([Words]) over the picture, not drawn: what a reader finds, marks and copies.
  *
+ * [sides] says which pages face each other, one letter a page in the order of the pages: `L` a left page, `R` a right
+ * page, `S` a page that stands alone. It goes into the description as `/SKSides` ([SIDES]) — where 白い熊 書籍閲覧 reads it,
+ * to show an `L` and the `R` right behind it side by side —, and only where it names every page written and nothing else.
+ *
  * Pure Kotlin: nothing of Android, nothing of OpenCV.
  */
-class Pdf(private val out: OutputStream, private val title: String, private val author: String, private val producer: String, private val date: String, private val rightToLeft: Boolean = false, private val tags: Tags = Tags()) {
+class Pdf(private val out: OutputStream, private val title: String, private val author: String, private val producer: String, private val date: String, private val rightToLeft: Boolean = false, private val tags: Tags = Tags(), private val sides: String = "") {
     private var at = 0L
     /** Where each object begins; the first three are kept for the catalogue, the list of pages and the description. */
     private val begins = arrayListOf(0L, 0L, 0L)
@@ -141,7 +145,8 @@ class Pdf(private val out: OutputStream, private val title: String, private val 
         val about = thing("/Type /Metadata /Subtype /XML", Xmp.write(tags.copy(title = title, author = author)))
         thing("/Type /Catalog /Pages 2 0 R /Metadata $about 0 R" + if (rightToLeft) " /ViewerPreferences << /Direction /R2L >>" else "", number = 1)
         thing("/Type /Pages /Count ${pages.size} /Kids [${pages.joinToString(" ") { "$it 0 R" }}]", number = 2)
-        thing("/Title ${text(title)}" + (if (author.isNotBlank()) " /Author ${text(author)}" else "") + (if (tags.each.isNotEmpty()) " /Keywords ${text(tags.each.joinToString(", "))}" else "") + " /Producer ${text(producer)} /CreationDate ($date)", number = 3)
+        thing("/Title ${text(title)}" + (if (author.isNotBlank()) " /Author ${text(author)}" else "") + (if (tags.each.isNotEmpty()) " /Keywords ${text(tags.each.joinToString(", "))}" else "") + " /Producer ${text(producer)} /CreationDate ($date)" +
+            (if (sides.length == pages.size && sides.isNotEmpty() && sides.all { it in "SLR" }) " /$SIDES ($sides)" else ""), number = 3)
         val list = at
         put("xref\n0 ${begins.size + 1}\n0000000000 65535 f \n")
         for (b in begins) put(String.format(Locale.ROOT, "%010d 00000 n \n", b))
@@ -150,8 +155,10 @@ class Pdf(private val out: OutputStream, private val title: String, private val 
         return at
     }
 
-    private companion object {
+    companion object {
+        /** The name under which the pages' sides stand in the file's description. */
+        const val SIDES = "SKSides"
         /** Tesseract's "GlyphLessFont", 572 bytes: a TrueType font whose one glyph is empty. */
-        const val GLYPHLESS = "AAEAAAAKAIAAAwAgT1MvMlbeyJQAAAEoAAAAYGNtYXAACgA0AAABkAAAAB5nbHlmFSJBJAAAAbgAAAAYaGVhZAt48WUAAACsAAAANmhoZWEMAgQCAAAA5AAAACRobXR4BAAAAAAAAYgAAAAIbG9jYQAMAAAAAAGwAAAABm1heHAABAAFAAABCAAAACBuYW1l8usW2gAAAdAAAABLcG9zdAABAAEAAAIcAAAAIAABAAAAAQAAsJRxEF8PPPUEBwgAAAAAAM+a/G4AAAAA1MOn8gAAAAAEAAgAAAAAEAACAAAAAAAAAAEAAAgA//8AAAQAAAAAAAQAAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAQAAQAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAwAAAZAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAR09PRwBAAAAAAAAB//8AAAABAAGAAAAAAAAAAAAAAAAAAAABAAAAAAAABAAAAAAAAAIAAQAAAAAAFAADAAAAAAAUAAYACgAAAAAAAAAAAAAAAAAMAAAAAQAAAAAEAAgAAAMAADEhESEEAPwACAAAAAADACoAAAADAAAABQAWAAAAAQAAAAAABQALABYAAwABBAkABQAWAAAAVgBlAHIAcwBpAG8AbgAgADEALgAwVmVyc2lvbiAxLjAAAAEAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAA="
+        private const val GLYPHLESS = "AAEAAAAKAIAAAwAgT1MvMlbeyJQAAAEoAAAAYGNtYXAACgA0AAABkAAAAB5nbHlmFSJBJAAAAbgAAAAYaGVhZAt48WUAAACsAAAANmhoZWEMAgQCAAAA5AAAACRobXR4BAAAAAAAAYgAAAAIbG9jYQAMAAAAAAGwAAAABm1heHAABAAFAAABCAAAACBuYW1l8usW2gAAAdAAAABLcG9zdAABAAEAAAIcAAAAIAABAAAAAQAAsJRxEF8PPPUEBwgAAAAAAM+a/G4AAAAA1MOn8gAAAAAEAAgAAAAAEAACAAAAAAAAAAEAAAgA//8AAAQAAAAAAAQAAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAQAAQAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAwAAAZAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAR09PRwBAAAAAAAAB//8AAAABAAGAAAAAAAAAAAAAAAAAAAABAAAAAAAABAAAAAAAAAIAAQAAAAAAFAADAAAAAAAUAAYACgAAAAAAAAAAAAAAAAAMAAAAAQAAAAAEAAgAAAMAADEhESEEAPwACAAAAAADACoAAAADAAAABQAWAAAAAQAAAAAABQALABYAAwABBAkABQAWAAAAVgBlAHIAcwBpAG8AbgAgADEALgAwVmVyc2lvbiAxLjAAAAEAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAA="
     }
 }

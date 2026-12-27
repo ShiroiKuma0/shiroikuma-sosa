@@ -23,9 +23,16 @@ object Export {
     /**
      * One page that goes into the book: its picture as the pages were made, whether it is black-and-white print, and how fine
      * the picture is, in points an inch ([density]) — [fineness] for a page made from a shot, its own for a page that came out of
-     * a PDF. The fineness says how large the page is on paper.
+     * a PDF. The fineness says how large the page is on paper. [side] is where the page lies in the open book: `L`, `R`, or
+     * `S` for a page that stands alone ([sides]).
      */
-    class Page(val file: File, val text: Boolean, val density: Double = FINE, val said: List<Said> = emptyList())
+    class Page(val file: File, val text: Boolean, val density: Double = FINE, val said: List<Said> = emptyList(), val side: String = "S")
+
+    /**
+     * What the file says of its pages' sides ([Pdf]): a letter a page, or nothing for a book that has no left or right page
+     * at all — a reader then pairs the pages as it does those of any other file.
+     */
+    fun sides(pages: List<Page>): String = pages.joinToString("") { if (it.side == "L" || it.side == "R") it.side else "S" }.takeIf { s -> s.any { it != 'S' } } ?: ""
 
     /**
      * A line of a page's text as it was read: its four corners (upper left, upper right, lower right, lower left, x and y
@@ -182,7 +189,7 @@ object Export {
      * number of pages written — said to stop. [out] is not closed.
      */
     fun write(pages: List<Page>, out: OutputStream, title: String, author: String, producer: String, date: String, rightToLeft: Boolean, level: Level, tags: Tags = Tags(), each: (Int) -> Boolean = { true }): Long {
-        val pdf = Pdf(out, title, author, producer, date, rightToLeft, tags)
+        val pdf = Pdf(out, title, author, producer, date, rightToLeft, tags, sides(pages))
         for ((i, page) in pages.withIndex()) {
             if (!each(i)) return -1
             val c = code(page, level)

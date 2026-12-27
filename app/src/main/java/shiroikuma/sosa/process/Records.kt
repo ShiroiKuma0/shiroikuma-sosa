@@ -47,7 +47,9 @@ data class PageRecord(
  * What was set for a page by hand, in the review. The pipeline reads it and never writes it. [time] is the shot's own: a shot
  * taken again loses the corrections of its pages. [cut] is the part of the page's whole picture to show, in the coordinates
  * of [PageRecord.cut]; [whole] asks for the whole page; [kind] is [TEXT], [GREY], [COLOUR] or empty for what the pipeline finds;
- * [out] leaves the page out of the book that is exported — its picture stays.
+ * [out] leaves the page out of the book that is exported — its picture stays. [face] says where the page lies in the open
+ * book where that is not what its shot says: `L`, `R`, or `S` for a page that stands alone; empty for as it was found. It is
+ * what a reader pairs the pages by (`Pdf`), and like the kind it outlives a retake.
  */
 data class Fix(
     val shot: String,
@@ -69,9 +71,11 @@ data class Fix(
     val bright: Int = 0, val contrast: Int = 0, val sat: Int = 0, val paper: Int = 0,
     /** The language of the page's text where it is not the book's: a code of `Texts.LANGUAGES`, `none` for a page that is not read, empty for the book's. */
     val language: String = "",
+    /** The page's side in the open book, set by hand or come with a PDF: `L`, `R`, `S`, or empty for the side its shot gives. */
+    val face: String = "",
 ) {
     /** Whether anything is set at all. */
-    val empty: Boolean get() = cut == null && !whole && kind.isEmpty() && !out && erase.isEmpty() && turn == 0 && !toned && language.isEmpty()
+    val empty: Boolean get() = cut == null && !whole && kind.isEmpty() && !out && erase.isEmpty() && turn == 0 && !toned && language.isEmpty() && face.isEmpty()
     /** Whether the page's picture is other than the pipeline alone would make it. */
     val shaped: Boolean get() = cut != null || whole || kind.isNotEmpty() || erase.isNotEmpty() || turn != 0 || toned
     /** Whether the fine turn, the print's weight or a tone is set. */
@@ -122,7 +126,7 @@ object FixJson {
                 put("whole", f.whole); put("kind", f.kind); put("out", f.out); put("turn", f.turn)
                 put("tilt", f.tilt); put("dark", f.dark); put("bright", f.bright); put("contrast", f.contrast); put("sat", f.sat); put("paper", f.paper)
                 put("erase", JSONArray().apply { f.erase.forEach { put(RecordsJson.ints(it)) } })
-                put("language", f.language)
+                put("language", f.language); put("face", f.face)
             })
         }
     }
@@ -136,7 +140,8 @@ object FixJson {
         val erase = o.optJSONArray("erase")?.let { e -> (0 until e.length()).mapNotNull { k -> e.optJSONArray(k)?.takeIf { it.length() == 4 }?.let { r -> IntArray(4) { r.optInt(it) } }?.takeIf { it[2] > it[0] && it[3] > it[1] } } }.orEmpty()
         Fix(shot, o.optLong("time"), side, cut, o.optBoolean("whole"), o.optString("kind").takeIf { it == Fix.TEXT || it == Fix.COLOUR || it == Fix.GREY } ?: "", o.optBoolean("out"), erase, o.optInt("turn").coerceIn(0, 3),
             o.optInt("tilt").coerceIn(-Fix.TILT_MOST, Fix.TILT_MOST), o.optInt("dark").coerceIn(-100, 100), o.optInt("bright").coerceIn(-100, 100), o.optInt("contrast").coerceIn(-100, 100), o.optInt("sat").coerceIn(-100, 100), o.optInt("paper").coerceIn(0, 100),
-            language = o.optString("language").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "")
+            language = o.optString("language").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "",
+            face = o.optString("face").takeIf { it == "L" || it == "R" || it == "S" } ?: "")
             .takeIf { !it.empty }
     }
 }

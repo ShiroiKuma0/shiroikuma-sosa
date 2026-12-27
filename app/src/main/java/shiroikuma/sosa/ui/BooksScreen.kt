@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,7 +159,7 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
         }
         if (books.isNotEmpty()) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Fact(Icons.AutoMirrored.Rounded.MenuBook, SkRole.BOOK_ICON, stringResource(R.string.books_total, books.size, books.sumOf { it.shots.size }), SkRole.TEXT_NOTE)
+                Fact(Icons.AutoMirrored.Rounded.MenuBook, SkRole.BOOK_ICON, stringResource(R.string.books_total, books.size, remember(books) { books.sumOf { Processor.count(it) } }), SkRole.TEXT_NOTE)
                 // the room all books take together, once every one is measured
                 if (books.all { it.id in ProjectStore.sizes }) {
                     Spacer(Modifier.width(14.dp))
@@ -293,7 +294,8 @@ private fun BookRow(book: Project, into: Boolean, picked: Boolean) {
             Text(book.name, color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = label, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Fact(Icons.Rounded.Event, SkRole.BOOK_DATE, SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(book.created)), SkRole.LIST_SECONDARY)
-                Fact(Icons.Rounded.PhotoCamera, SkRole.BOOK_SHOTS, stringResource(R.string.book_shots, book.shots.size), SkRole.LIST_SECONDARY)
+                // a book is counted in pages, as the capture screen and the book's own screen count it (白い熊, 2026-12-26)
+                Fact(Icons.Rounded.Description, SkRole.BOOK_SHOTS, stringResource(R.string.book_pages, remember(book.pages, book.shots) { shiroikuma.sosa.work.Processor.count(book) }), SkRole.LIST_SECONDARY)
                 if (size != null) Fact(Icons.Rounded.Storage, SkRole.BOOK_SIZE, shiroikuma.sosa.sk.SkBackup.humanSize(size), SkRole.LIST_SECONDARY)
                 if (blurred > 0) Fact(Icons.Rounded.BlurOn, SkRole.BOOK_BLURRED, stringResource(R.string.book_blurred, blurred), SkRole.BOOK_BLURRED)
             }

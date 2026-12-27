@@ -12,6 +12,7 @@ import org.opencv.android.Utils
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 import shiroikuma.sosa.R
+import shiroikuma.sosa.export.BookName
 import shiroikuma.sosa.export.Export
 import shiroikuma.sosa.project.Project
 import shiroikuma.sosa.sk.SkUi
@@ -42,12 +43,13 @@ object Exporter {
 
     /** The directory of the last export, offered again at the next one. */
     private const val LAST = "export_tree"
+    private const val NAME_ALWAYS = "name_always"; private const val NAME_BETWEEN = "name_between"; private const val NAME_NUMBERS = "name_numbers"
 
     fun open(id: String) { if (!writing) { outcome = null; book = id } }
 
     /** What the book says of itself in the file: what is set for it, the language its text is read in and the day it was begun where nothing is. */
     fun tags(book: Project): shiroikuma.sosa.export.Tags = shiroikuma.sosa.export.Tags(
-        title = book.name, author = book.author.trim(), tags = book.tags, language = book.tongue.ifBlank { book.language.takeIf { it in Texts.LANGUAGES } ?: "" },
+        title = book.full, author = book.author.trim(), tags = book.tags, language = book.tongue.ifBlank { book.language.takeIf { it in Texts.LANGUAGES } ?: "" },
         published = book.published, date = book.added.ifBlank { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date(book.created)) }, publisher = book.publisher,
     )
 
@@ -74,7 +76,7 @@ object Exporter {
         return all.filter { it.page != null && !it.out }.mapNotNull { p ->
             p.file?.takeIf { it.isFile }?.let { f ->
                 val said = if (!words) emptyList() else Processor.whole(book.id, p)?.let { w -> Texts.said(w, p.page!!, p.fix, Texts.tag(book, p.fix)) }.orEmpty()
-                Export.Page(f, p.page?.colour != true && f.extension.lowercase() == "png", fineness(p), said)
+                Export.Page(f, p.page?.colour != true && f.extension.lowercase() == "png", fineness(p), said, p.face)
             }
         }
     }
@@ -122,9 +124,18 @@ object Exporter {
             ?.let { DocumentsContract.buildDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
     }.getOrNull()
 
-    /** A name a file can have, from a book's title. */
-    fun fileName(title: String): String =
-        title.map { if (it.code < 32 || it in "/\\:*?\"<>|") '_' else it }.joinToString("").trim().trim('.').take(120).ifBlank { "book" } + ".pdf"
+    /** What the name of an exported file is put together by ([BookName]): set on the UI page, kept with the app's settings. */
+    fun rules(context: Context): BookName.Rules = context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).let { p ->
+        BookName.Rules(p.getString(NAME_ALWAYS, null) ?: BookName.ALWAYS, p.getString(NAME_BETWEEN, null) ?: BookName.BETWEEN, p.getString(NAME_NUMBERS, null)?.let { BookName.numbers(it) } ?: BookName.NUMBERS)
+    }
+    fun rules(context: Context, to: BookName.Rules) {
+        context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).edit().putString(NAME_ALWAYS, to.always).putString(NAME_BETWEEN, to.between).putString(NAME_NUMBERS, BookName.line(to.numbers)).apply()
+    }
+    /** The rules as they came with the app. */
+    fun rulesReset(context: Context) { context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).edit().remove(NAME_ALWAYS).remove(NAME_BETWEEN).remove(NAME_NUMBERS).apply() }
+
+    /** The name the file of [book] is offered under: title, subtitle, authors, the library's marks, the year, the tags ([BookName]). */
+    fun offered(context: Context, book: Project): String = tags(book).let { t -> BookName.of(book.name, book.subtitle, t.author, t.language, t.published, t.tags, rules(context)) }
 
     /** The moment as a PDF spells it, with the distance to universal time. */
     private fun moment(): String {
@@ -132,8 +143,11 @@ object Exporter {
         return "D:" + SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(now) + String.format(Locale.ROOT, "%s%02d'%02d'", if (off < 0) "-" else "+", abs(off) / 60, abs(off) % 60)
     }
 
-    /** Writes the book [id] into the directory [tree], which the system's picker gave, at the book's own quality. */
-    fun start(context: Context, id: String, tree: Uri) {
+    /**
+     * Writes the book [id] into the directory [tree], which the system's picker gave, at the book's own quality, under the
+     * name [named] — as it was offered, or as it was changed in the dialog —, else under the name that is offered.
+     */
+    fun start(context: Context, id: String, tree: Uri, named: String? = null) {
         val project = shiroikuma.sosa.project.ProjectStore.get(id) ?: return
         if (writing) return
         val app = context.applicationContext; val layer = layer(app); val beside = textFile(app)
@@ -142,7 +156,7 @@ object Exporter {
         book = id; outcome = null; stop = false; stopping = false; done = 0; total = pages.size; writing = true
         val producer = app.getString(R.string.app_name) + " " + (runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "")
         thread(name = "export") {
-            var doc: Uri? = null; var name = fileName(project.name)
+            var doc: Uri? = null; var name = named?.takeIf { it.isNotBlank() }?.let { BookName.typed(it) } ?: offered(app, project)
             val end = try {
                 check(Processor.opencv) { "OpenCV is not there" }
                 check(pages.isNotEmpty()) { "no pages" }
@@ -151,7 +165,7 @@ object Exporter {
                 // the directory may have given the file another name, where one of this name was there already
                 runCatching { app.contentResolver.query(doc, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> name = n } } }
                 val size = checkNotNull(app.contentResolver.openOutputStream(doc, "w")) { "the file could not be opened" }.buffered(1 shl 16).use { out ->
-                    Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density) }, out, project.name, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality), tags(project)) { n -> done = n; !stop }
+                    Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density, side = it.side) }, out, project.full, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality), tags(project)) { n -> done = n; !stop }
                 }
                 if (size < 0) Outcome(project.name, name, 0, done, true, "") else {
                     done = pages.size

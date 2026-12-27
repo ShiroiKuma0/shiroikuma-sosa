@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -144,10 +145,13 @@ fun SignButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Str
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun Attention(bad: Int, blurred: Int, modifier: Modifier = Modifier, badOn: Boolean = false, blurredOn: Boolean = false, onBad: () -> Unit, onBlurred: () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun Attention(bad: Int, blurred: Int, modifier: Modifier = Modifier, badOn: Boolean = false, blurredOn: Boolean = false, more: @Composable () -> Unit = {}, onBad: () -> Unit, onBlurred: () -> Unit) {
+    // small enough to stand side by side on the folded screen (白い熊, 2026-12-26): in two rows they took the picture's room
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         WarnPill(stringResource(R.string.attention_bad, bad), androidx.compose.material.icons.Icons.Rounded.ErrorOutline, bad > 0, badOn, onBad)
         WarnPill(stringResource(R.string.attention_blurred, blurred), androidx.compose.material.icons.Icons.Rounded.BlurOn, blurred > 0, blurredOn, onBlurred)
+        // what else stands in this row: the pill of the pages in no pair
+        more()
     }
 }
 
@@ -156,19 +160,52 @@ fun Attention(bad: Int, blurred: Int, modifier: Modifier = Modifier, badOn: Bool
 private fun WarnPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, any: Boolean, on: Boolean, onClick: () -> Unit) {
     val shape = skPillShape()
     val ink = SkUi.color(if (any || on) SkRole.SHOT_BLURRED else SkRole.TEXT_NOTE)
-    val size = (SkUi.size(SkSize.LABEL_SIZE) - 2).sp
+    val size = (SkUi.size(SkSize.LABEL_SIZE) - 4).sp
     Row(
         Modifier.alpha(if (any || on) 1f else 0.6f).clip(shape).background(SkUi.color(SkRole.PILL_GROUND)).skPillFrame(any || on, ink, shape)
-            .clickable(enabled = any || on, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+            .clickable(enabled = any || on, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, tint = ink, modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(5.dp))
         Text(label, color = ink, fontSize = size, fontWeight = if (any || on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         if (on) {
             Spacer(Modifier.width(6.dp))
             Icon(androidx.compose.material.icons.Icons.Rounded.Close, stringResource(R.string.filter_switch_off), tint = ink, modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
         }
+    }
+}
+
+/**
+ * How a page stands among the pages that face each other ([shiroikuma.sosa.project.Facing.joined]), drawn into its cell:
+ * a bar on the edge where the other page of its pair lies, so that the two cells join at the spine. A left or right page
+ * without the other wears the bar in the warning's colour. Nothing for a page that stands alone.
+ */
+@Composable
+fun androidx.compose.foundation.layout.BoxScope.Spine(state: Int, thick: androidx.compose.ui.unit.Dp = 5.dp) {
+    val F = shiroikuma.sosa.project.Facing
+    if (state != F.FIRST && state != F.SECOND && state != F.WAITS && state != F.LATE) return
+    val end = state == F.FIRST || state == F.WAITS
+    Box(Modifier.align(if (end) Alignment.CenterEnd else Alignment.CenterStart).fillMaxHeight().width(thick).background(SkUi.color(if (state > 0) SkRole.PAGE_PAIR else SkRole.SHOT_BLURRED)))
+}
+
+/**
+ * The pages that are in no pair (白い熊, 2026-12-27): how many there are, and — pressed — a bold frame around each, in the
+ * grid as it stands: the pages around them are what such a page is judged by, so nothing is narrowed.
+ */
+@Composable
+fun PairPill(count: Int, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = skPillShape()
+    val ink = SkUi.color(SkRole.PAGE_PAIR)
+    val size = (SkUi.size(SkSize.LABEL_SIZE) - 4).sp
+    Row(
+        modifier.clip(shape).background(SkUi.color(SkRole.PILL_GROUND)).skPillFrame(on, ink, shape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Switch, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.MenuBook, null, tint = ink, modifier = Modifier.size(shiroikuma.sosa.sk.skIconSize(size)))
+        Spacer(Modifier.width(5.dp))
+        Text(stringResource(R.string.attention_unpaired, count), color = ink, fontSize = size, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -221,6 +258,14 @@ object Pictures {
         val key = file.path + "@" + file.lastModified()
         thumbs.get(key)?.let { return it }
         return runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()?.also { thumbs.put(key, it) }
+    }
+
+    /** The picture in [file] as a small copy with a longer side of at most [longSide], kept for the next asking. Not for the main thread. */
+    fun small(file: File, longSide: Int): Bitmap? {
+        if (!file.isFile) return null
+        val key = file.path + "@" + file.lastModified() + "@" + longSide
+        thumbs.get(key)?.let { return it }
+        return whole(file, longSide)?.also { thumbs.put(key, it) }
     }
 
     /** The width and height of the picture in [file], read from its head; 0 × 0 where it cannot be read. */

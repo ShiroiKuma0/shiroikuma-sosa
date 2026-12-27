@@ -122,7 +122,11 @@ fun ExportDialog() {
     var author by remember(id) { mutableStateOf(book.author) }
     val level = book.quality.coerceIn(0, Export.LEVELS.size - 1)
     fun keep() { if (author.trim() != book.author) ProjectStore.update(id) { it.copy(author = author.trim()) } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) Exporter.start(context, id, tree) }
+    // The name the file is offered under, in the library's form (白い熊, 2026-12-27), and what was typed over it: an emptied
+    // field offers the name again.
+    val offered = remember(book.name, book.subtitle, author, book.tags, book.tongue, book.language, book.published) { Exporter.offered(context, book.copy(author = author.trim())) }
+    var typed by remember(id) { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) Exporter.start(context, id, tree, typed ?: offered) }
     // the size the file comes to, and the look of a dense page: worked out behind the screen, anew for every quality
     val size by produceState(-2L, id, level, pages.size) { value = -2; value = withContext(Dispatchers.Default) { Exporter.estimate(book, level) { isActive } } }
     val looks by produceState(emptyList<Bitmap>(), id, level, pages.size) { value = withContext(Dispatchers.Default) { Exporter.previews(book, level) } }
@@ -142,6 +146,8 @@ fun ExportDialog() {
         if (due) Text(stringResource(R.string.export_due), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
         Spacer(Modifier.height(10.dp))
         SkTextField(author, { author = it.take(200) }, singleLine = true, hint = stringResource(R.string.export_author))
+        Text(stringResource(R.string.export_name), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+        SkTextField(typed ?: offered, { typed = it.replace('\n', ' ').take(400).takeIf { t -> t.isNotBlank() } }, hint = stringResource(R.string.export_name))
         Spacer(Modifier.height(12.dp))
         Text(stringResource(R.string.export_quality), fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
@@ -196,6 +202,5 @@ fun ExportDialog() {
             },
             fontWeight = FontWeight.Bold, modifier = Modifier.alpha(if (size == -2L) 0.7f else 1f),
         )
-        Text(stringResource(R.string.export_choose_note), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp)
     }
 }

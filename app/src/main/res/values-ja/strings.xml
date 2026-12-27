@@ -256,7 +256,6 @@
     <string name="book_delete">本を削除</string>
     <string name="book_delete_ask">「%1$s」と撮影した %2$d 枚を完全に削除します。</string>
     <string name="book_delete_confirm">完全に削除</string>
-    <string name="book_shots">撮影: %1$d 枚</string>
     <string name="book_summary">撮影: %1$d 枚 · ぼけ: %2$d 枚</string>
     <string name="book_writing">書き込み中: %1$d 枚</string>
     <string name="book_capture">撮影</string>
@@ -323,14 +322,14 @@
     <string name="sk_diag_capture_note">撮影ごとに一行を記録します: 押した時のピントの状態、ピント待ちの時間、カメラの所要時間、ファイルの書き込みと計測の時間。カメラの起動時にはその性能情報も記録します。画像は記録しません。</string>
     <string name="sk_diag_kind_capture">撮影の所要時間</string>
     <string name="book_blurred">ぼけ: %1$d 枚</string>
-    <string name="books_total">本: %1$d 冊 · 撮影: %2$d 枚</string>
+    <string name="books_total">本: %1$d 冊 · ページ: %2$d</string>
     <string name="sk_ui_sec_books">本</string>
     <string name="sk_role_book_ui_icon">このページへのボタンのアイコン</string>
     <string name="sk_role_book_new_icon">「新しい本」: アイコン</string>
     <string name="sk_role_book_icon">撮影のない本: アイコン</string>
     <string name="sk_role_book_cover_frame">本: 最初の画像の枠</string>
     <string name="sk_role_book_date">本: 日付</string>
-    <string name="sk_role_book_shots">本: 撮影枚数</string>
+    <string name="sk_role_book_shots">本: ページ数</string>
     <string name="sk_role_book_blurred">本: ぼけた画像の枚数</string>
     <string name="sk_role_book_capture_icon">「撮影」: アイコン</string>
     <string name="capture_scan">スキャン</string>
@@ -542,7 +541,6 @@
     <string name="export_size">約 %1$s</string>
     <string name="export_size_wait">大きさを計算しています…</string>
     <string name="export_choose">保存先を選ぶ</string>
-    <string name="export_choose_note">ファイル名は本の題名になります。</string>
     <string name="export_writing_title">PDF を書き出しています</string>
     <string name="export_writing">%2$d ページ中 %1$d ページ目</string>
     <string name="export_result">%1$d ページ・%2$s</string>
@@ -611,6 +609,7 @@
     <string name="sk_backup_copies_note">オフ：その本は取り込みません。オン：題名に「保存から」と付けて、今ある本の隣に取り込みます。</string>
     <string name="sk_backup_copy_name">%1$s（保存から）</string>
     <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_pages">ページ: %1$d</string>
     <string name="book_details">題名・著者・タグ</string>
     <string name="book_make">未作成のページを作成（撮影 %1$d 枚）</string>
     <string name="book_recut">ページを切り抜き直す</string>
@@ -624,7 +623,6 @@
     <string name="attention_bad">読みにくい：%1$d</string>
     <string name="attention_blurred">ぼけ：%1$d</string>
     <string name="page_of">ページ %1$d / %2$d</string>
-    <string name="page_all">すべてのページ</string>
     <string name="page_more">その他</string>
     <string name="kind_text">文字</string>
     <string name="kind_grey">グレー</string>
@@ -638,4 +636,40 @@
     <string name="group_shape">形と大きさ</string>
     <string name="group_book">本の中で</string>
     <string name="group_about">このページについて</string>
+    <!-- Which pages face each other: set by hand, and said to a reader in the exported PDF (0.14.0). -->
+    <string name="page_face_left">左のページ</string>
+    <string name="page_face_right">右のページ</string>
+    <string name="page_face_alone">単独</string>
+    <string name="pages_pair">左右の組にする（%1$d）</string>
+    <string name="pages_alone">単独にする（%1$d）</string>
+    <string name="page_pair_with">相手を選んで組にする…</string>
+    <string name="page_pair_pick">%1$dページと向かい合うページ（すぐ前か後ろ）をタップしてください。%1$dページをもう一度タップすると取り消します。</string>
+    <string name="page_pair_made">%1$dページを%2$dページと組にしました。</string>
+    <string name="page_pair_apart">%1$dページと%2$dページは隣り合っていません。向かい合えるのは続く2ページだけです。</string>
+    <string name="page_pair_left">組にしませんでした。</string>
+    <string name="page_pair_from">ここから左右の組にする</string>
+    <string name="book_pair">単独のページを左右の組にする</string>
+    <string name="book_pair_text">1 ページずつ撮影したページや PDF から取り込んだページを、2 ページずつ左右の組にします。書き出した PDF にその組が記録され、2 ページを並べて表示する閲覧アプリで一緒に表示されます。見開きで撮影したページはそのままで、横長のページは単独のままです。</string>
+    <string name="book_pair_first">最初のページは単独</string>
+    <string name="book_pair_do">組にする</string>
+    <string name="book_pair_undo">組を解除する</string>
+    <string name="book_pair_done">本の中の組: %1$d</string>
+    <!-- The name of the exported file, a book's subtitle, and the marks of the pages that face each other (0.14.1). -->
+    <string name="details_subtitle">副題</string>
+    <string name="details_subtitle_hint">本の副題</string>
+    <string name="export_name">ファイル名</string>
+    <string name="sk_ui_sec_filename">書き出すファイルの名前</string>
+    <string name="name_rules_row">ファイル名の付け方</string>
+    <string name="name_rules_note">書き出す PDF には、書庫の形式の名前が提案されます: 題名、副題、著者、言語の番号を含む書庫の記号、出版年、タグ。本にない部分は省かれます。</string>
+    <string name="name_rules_example">例: %1$s</string>
+    <string name="name_rules_always">常に入る部分</string>
+    <string name="name_rules_between">題名と副題の間</string>
+    <string name="name_rules_languages">言語の番号</string>
+    <string name="name_rules_code">言語（cs、en、ja …）</string>
+    <string name="name_rules_number">番号</string>
+    <string name="name_rules_add">言語を追加</string>
+    <string name="name_rules_remove">削除</string>
+    <string name="name_rules_defaults">初期値に戻す</string>
+    <string name="sk_role_page_pair">向かい合うページ: 綴じ目の印</string>
+    <string name="attention_unpaired">組でないページ: %1$d</string>
 </resources>

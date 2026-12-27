@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.CropPortrait
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -106,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import shiroikuma.sosa.R
 import shiroikuma.sosa.capture.ShotWriter
 import shiroikuma.sosa.project.CaptureSize
+import shiroikuma.sosa.project.Facing
 import shiroikuma.sosa.project.Framing
 import shiroikuma.sosa.project.Project
 import shiroikuma.sosa.project.ProjectStore
@@ -164,6 +166,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     var renaming by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    // the single pages of the whole book put together as left and right pages: asked about first
+    var pairing by remember { mutableStateOf(false) }
     // the language of the text: asked for the book ("book") or for the picked pages ("pages")
     var language by remember { mutableStateOf("") }
     // The shots picked out, by file name; while any is, a tap picks and the bar of the selection shows.
@@ -223,6 +227,39 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         ProjectStore.update(id) { b -> chosen.fold(b) { acc, pg -> acc.fixed(pg.shot.shot, pg.page!!.side) { change(pg, it) } } }
         Processor.fixed(context, id)
     }
+    // Where pages lie in the open book, set by hand (白い熊, 2026-12-27): the side [to] for each page of [of], in one writing of
+    // the book — null leaves a page as it is, and the side a page was found on is no correction. Nothing is made anew for it:
+    // the sides only go into the exported file, for a reader to pair the pages by.
+    fun face(of: List<BookPage>, to: List<String?>) {
+        ProjectStore.update(id) { b -> of.indices.fold(b) { acc, i -> val pg = of[i]; val side = to.getOrNull(i); if (side == null || pg.page == null) acc else acc.fixed(pg.shot.shot, pg.page.side) { it.copy(face = if (side == pg.found) "" else side) } } }
+    }
+    /** A page as the pairing sees it: a page wider than high is a double page taken as one picture. */
+    fun facing(pg: BookPage): Facing.Page {
+        val c = pg.fix?.cut ?: pg.page?.cut ?: pg.page?.rect
+        val across = c != null && c.size == 4 && ((c[2] - c[0] > c[3] - c[1]) != ((pg.fix?.turn ?: 0) % 2 == 1))
+        return Facing.Page(pg.found, wide = across, out = pg.page == null || pg.out)
+    }
+    // How each page stands among those that face each other, as a reader of the exported file will pair them; and whether
+    // the pages in no pair are shown up — a frame, nothing is narrowed (白い熊, 2026-12-27).
+    val joined = remember(pages, book.rightFirst) { Facing.joined(pages.map { if (it.page == null || it.out) "" else it.face }, book.rightFirst) }
+    val unpaired = joined.count { it == Facing.ALONE || it < 0 }
+    var showUnpaired by remember(id) { mutableStateOf(false) }
+    val pairsMade = stringResource(R.string.book_pair_done)
+    /** Says how many pairs the book has once the sides [to] are set for its pages. */
+    fun pairsToast(to: List<String?>) = SkToast.show(pairsMade.format(Facing.count(pages.indices.filter { pages[it].page != null && !pages[it].out }.map { to.getOrNull(it) ?: pages[it].face }, book.rightFirst)))
+    // One page paired with the page beside it (白い熊, 2026-12-27): “Pair with…” in a page's menu makes that page wait, and
+    // the next tap on a page in the grid names the other. Only two pages in a row can face each other; a tap on the
+    // waiting page, or the way back, leaves it.
+    var pairWith by remember(id) { mutableStateOf<String?>(null) }
+    val pairPick = stringResource(R.string.page_pair_pick); val pairMade = stringResource(R.string.page_pair_made)
+    val pairApart = stringResource(R.string.page_pair_apart); val pairLeft = stringResource(R.string.page_pair_left)
+    fun pairTo(index: Int) {
+        val from = pages.indexOfFirst { it.key == pairWith }
+        if (from < 0 || from == index) { pairWith = null; SkToast.show(pairLeft); return }
+        val to = Facing.pair(pages.map { if (it.page == null || it.out) "" else it.face }, from, index, book.rightFirst)
+        if (to == null) { SkToast.show(pairApart.format(from + 1, index + 1)); return }
+        face(pages, to); pairWith = null; SkToast.show(pairMade.format(from + 1, index + 1))
+    }
     // What can be done with the picked pages, and with the picked shots: the menus behind “Actions” in the line of the
     // selection, and under a held page or shot. Each is handed the way to close itself.
     val pickedMenu: @Composable androidx.compose.foundation.layout.ColumnScope.(() -> Unit) -> Unit = { close ->
@@ -231,6 +268,9 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         SkMenuDivider()
         SkMenuItem(stringResource(R.string.pages_leave_out, picked.size), { close(); setAll(picked) { _, f -> f.copy(out = true) }; picked = emptySet() }, icon = Icons.Rounded.VisibilityOff, tint = SkRole.PAGE_OUT)
         SkMenuItem(stringResource(R.string.pages_take_in, picked.size), { close(); setAll(picked) { _, f -> f.copy(out = false) }; picked = emptySet() }, icon = Icons.Rounded.Visibility, tint = SkRole.PAGE_OUT)
+        // the picked pages two by two as left and right pages, or each alone
+        SkMenuItem(stringResource(R.string.pages_pair, picked.size), { close(); val of = pages.filter { it.key in picked && it.page != null }; face(of, Facing.pairs(of.size, book.rightFirst)); picked = emptySet() }, icon = Icons.AutoMirrored.Rounded.MenuBook, tint = SkRole.ICON_MESSAGE)
+        SkMenuItem(stringResource(R.string.pages_alone, picked.size), { close(); val of = pages.filter { it.key in picked && it.page != null }; face(of, of.map { "S" }); picked = emptySet() }, icon = Icons.Rounded.CropPortrait, tint = SkRole.ICON_MESSAGE)
         SkMenuItem(stringResource(R.string.pages_language, picked.size), { close(); language = "pages" }, icon = Icons.Rounded.Translate, tint = SkRole.ICON_MESSAGE, opens = true)
         SkMenuItem(stringResource(R.string.pages_turn_left, picked.size), { setAll(picked) { _, f -> f.copy(turn = (f.turn + 3) % 4) } }, icon = Icons.Rounded.Rotate90DegreesCcw, tint = SkRole.PAGE_HAND)
         SkMenuItem(stringResource(R.string.pages_turn, picked.size), { setAll(picked) { _, f -> f.copy(turn = (f.turn + 1) % 4) } }, icon = Icons.Rounded.Rotate90DegreesCw, tint = SkRole.PAGE_HAND)
@@ -253,6 +293,7 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
     val working = Processor.running == id
     BackHandler(enabled = selecting) { selected = emptySet() }
     BackHandler(enabled = picking) { picked = emptySet() }
+    BackHandler(enabled = pairWith != null) { pairWith = null; SkToast.show(pairLeft) }
     // The page beside the grid may have the whole screen; without a page beside the grid nothing has.
     val full = Full.on && wide
     LaunchedEffect(wide) { if (!wide) Full.on = false }
@@ -295,6 +336,8 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                     SkMenuItem(stringResource(R.string.book_remake), { menu = false; onGrid("pages"); Processor.remake(context, id) }, icon = Icons.Rounded.RestartAlt, tint = SkRole.ICON_SHARE, enabled = book.shots.isNotEmpty() && Processor.running == null)
                     // the pages there are, cut once more: nothing is made for it
                     SkMenuItem(stringResource(R.string.book_recut), { menu = false; onGrid("pages"); Processor.start(context, id, cutOnly = true) }, icon = Icons.Rounded.Crop, tint = SkRole.ICON_SHARE, enabled = records.isNotEmpty() && Processor.running == null)
+                    // the pages taken one by one, or out of a PDF, as left and right pages: what a reader shows side by side
+                    SkMenuItem(stringResource(R.string.book_pair), { menu = false; onGrid("pages"); pairing = true }, icon = Icons.AutoMirrored.Rounded.MenuBook, tint = SkRole.ICON_MESSAGE, opens = true, enabled = pages.any { it.page != null && it.found == "S" })
                     SkMenuItem(stringResource(R.string.book_rename), { menu = false; renaming = true }, icon = Icons.Rounded.Edit, tint = SkRole.ICON_CONTACT, opens = true)
                     SkMenuItem(stringResource(R.string.book_details), { menu = false; details = true }, icon = Icons.Rounded.Sell, tint = SkRole.ICON_CONTACT, opens = true)
                     SkMenuItem(stringResource(R.string.book_delete), { menu = false; deleting = true }, icon = Icons.Rounded.DeleteForever, destructive = true, opens = true)
@@ -348,7 +391,10 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
             val bad = remember(pages, book.shots, book.language, Processor.read) { pages.count { Review.has(it, Review.BAD, book) } }
             val soft = remember(pages, book.shots, share, edge) { pages.count { Review.has(it, Review.BLURRED, book) } }
             fun only(mark: String) { Review.kind = null; Review.only = if (Review.only == setOf(mark)) emptySet() else setOf(mark) }
-            Attention(bad, soft, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), badOn = Review.BAD in Review.only, blurredOn = Review.BLURRED in Review.only, onBad = { only(Review.BAD) }, onBlurred = { only(Review.BLURRED) })
+            Attention(bad, soft, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), badOn = Review.BAD in Review.only, blurredOn = Review.BLURRED in Review.only,
+                // the pages in no pair, where the book has pages that face each other: shown up by a frame, the grid stays whole
+                more = { if (joined.any { it == Facing.FIRST || it < 0 }) PairPill(unpaired, showUnpaired) { showUnpaired = !showUnpaired } },
+                onBad = { only(Review.BAD) }, onBlurred = { only(Review.BLURRED) })
         }
         if (narrowing) PageFilters(book, pages, passing.size, head)
         if (narrowing && passing.isEmpty()) Text(stringResource(R.string.filter_nothing), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
@@ -361,8 +407,10 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                 val shot = book.shots.getOrNull(pg.shotNumber - 1)
                 PageCell(
                     pg, index + 1, blurred = shot != null && book.blurred(shot, share, median, edge), bad = remember(pg.key, Processor.read) { Review.has(pg, Review.BAD, book) }, picked = pg.key in picked, shown = wide && index == at,
-                    onClick = { if (picking) picked = if (pg.key in picked) picked - pg.key else picked + pg.key else if (wide) onPageAt(index) else onPage(index) },
+                    onClick = { if (pairWith != null) pairTo(index) else if (picking) picked = if (pg.key in picked) picked - pg.key else picked + pg.key else if (wide) onPageAt(index) else onPage(index) },
                     onLongClick = { pageMenu = pg.key },
+                    waits = pg.key == pairWith,
+                    spine = joined.getOrElse(index) { Facing.OUT }, lone = showUnpaired && joined.getOrElse(index) { Facing.OUT }.let { it == Facing.ALONE || it < 0 },
                 ) {
                     // The long-press menu of a page. While pages are picked out it acts on all of them.
                     SkMenu(pageMenu == pg.key, { pageMenu = null }) {
@@ -376,6 +424,14 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
                                 SkMenuDivider()
                                 if (pg.out) SkMenuItem(stringResource(R.string.page_take_in), { pageMenu = null; setAll(setOf(pg.key)) { _, f -> f.copy(out = false) } }, icon = Icons.Rounded.Visibility, tint = SkRole.PAGE_OUT)
                                 else SkMenuItem(stringResource(R.string.page_leave_out), { pageMenu = null; setAll(setOf(pg.key)) { _, f -> f.copy(out = true) } }, icon = Icons.Rounded.VisibilityOff, tint = SkRole.PAGE_OUT)
+                                // this page and the one beside it, named by the next tap, as a left and a right page
+                                if (!pg.out && !picking) SkMenuItem(stringResource(R.string.page_pair_with), { pageMenu = null; pairWith = pg.key; SkToast.show(pairPick.format(index + 1)) }, icon = Icons.AutoMirrored.Rounded.MenuBook, tint = SkRole.ICON_MESSAGE)
+                                // a page taken by itself, and those behind it up to the next photographed spread, as left and right pages
+                                if (pg.found == "S" && !pg.out) SkMenuItem(stringResource(R.string.page_pair_from), {
+                                    pageMenu = null
+                                    val to = Facing.run(pages.map { facing(it) }, index, whole = false, firstAlone = false, rightFirst = book.rightFirst)
+                                    face(pages, to); pairsToast(to)
+                                }, icon = Icons.AutoMirrored.Rounded.MenuBook, tint = SkRole.ICON_MESSAGE)
                             } else {
                                 // a shot in which no book was found has no page to set anything for — it can be picked, and deleted
                                 SkMenuItem(stringResource(R.string.shot_select), { pageMenu = null; picked = setOf(pg.key) }, icon = Icons.Rounded.CheckCircle, tint = SkRole.ICON_CONTACT)
@@ -528,6 +584,29 @@ private fun BookBody(id: String, grid: String, page: Int, roomy: Boolean, onGrid
         language = ""; setAll(picked) { _, f -> f.copy(language = code) }; picked = emptySet()
     }
     if (deleting) DeleteDialog(book, onDismiss = { deleting = false }) { deleting = false; onBack(); ProjectStore.delete(id) }
+    // The single pages of the whole book, two by two (白い熊, 2026-12-27: "also for whole book at once"). Photographed spreads
+    // stay as they are; "Undo the pairing" lets every single page stand alone again.
+    if (pairing) {
+        var firstAlone by remember { mutableStateOf(true) }
+        SkDialog(
+            onDismiss = { pairing = false }, title = stringResource(R.string.book_pair), icon = Icons.AutoMirrored.Rounded.MenuBook, iconTint = SkUi.color(SkRole.ICON_MESSAGE),
+            buttons = {
+                SkPill(stringResource(R.string.sk_cancel)) { pairing = false }
+                SkPill(stringResource(R.string.book_pair_undo)) { pairing = false; val to = pages.map { if (it.found == "S") "S" else null }; face(pages, to); pairsToast(to) }
+                SkPill(stringResource(R.string.book_pair_do), main = true) {
+                    pairing = false
+                    val to = Facing.run(pages.map { facing(it) }, 0, whole = true, firstAlone = firstAlone, rightFirst = book.rightFirst)
+                    face(pages, to); pairsToast(to)
+                }
+            },
+        ) {
+            Text(stringResource(R.string.book_pair_text))
+            Row(Modifier.fillMaxWidth().clickable { firstAlone = !firstAlone }.padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.book_pair_first), modifier = Modifier.weight(1f))
+                shiroikuma.sosa.sk.SkSwitch(firstAlone, { firstAlone = it }, small = true)
+            }
+        }
+    }
 }
 
 @Composable
@@ -580,8 +659,11 @@ fun pageHow(page: BookPage): String {
     return if (p.leftOut) how + " · " + stringResource(R.string.page_left_out) else how
 }
 
-/** A page's place in the book as its cell names it: the number of its shot and, in a spread, its side. */
-fun pageName(page: BookPage): String = page.shotNumber.toString() + (page.page?.side?.takeIf { it != "S" } ?: "")
+/**
+ * A page's place in the book as its cell names it: the number of its shot and the side it has in the open book — the side
+ * of its spread, or the one set for it by hand —, nothing for a page that stands alone.
+ */
+fun pageName(page: BookPage): String = page.shotNumber.toString() + (if (page.page == null) "" else page.face.takeIf { it != "S" } ?: "")
 
 /** A kind of page as the review's filters show it: its name, its colour, its sign, and what it means in a sentence. */
 private class Kind(val key: String, val label: Int, val role: SkRole, val icon: androidx.compose.ui.graphics.vector.ImageVector, val note: Int)
@@ -642,7 +724,7 @@ fun pageKind(page: BookPage): String = page.page?.let { if (it.error.isNotEmpty(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PageCell(page: BookPage, number: Int, blurred: Boolean, bad: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, menu: @Composable () -> Unit) {
+private fun PageCell(page: BookPage, number: Int, blurred: Boolean, bad: Boolean, picked: Boolean, shown: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, spine: Int = Facing.OUT, lone: Boolean = false, waits: Boolean = false, menu: @Composable () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     val file = page.file
     val picture by produceState<ImageBitmap?>(null, file?.path, file?.lastModified()) {
@@ -653,11 +735,14 @@ private fun PageCell(page: BookPage, number: Int, blurred: Boolean, bad: Boolean
     val note = SkUi.size(SkSize.NOTE_SIZE).sp
     Box(
         Modifier.aspectRatio(0.72f).clip(shape).background(SkUi.color(if (picked) SkRole.SELECTED_GROUND else SkRole.SHOT_GROUND))
-            .border(if (warn || picked || shown) 2.5.dp else 1.dp, SkUi.color(if (picked) SkRole.MARK_ON else if (shown) SkRole.PAGE_AT else if (warn) SkRole.SHOT_BLURRED else SkRole.SHOT_FRAME), shape)
+            // a page that waits for the page it is paired with wears the pair's colour over everything else
+            .border(if (waits) 5.dp else if (lone && !picked && !shown) 4.dp else if (warn || picked || shown) 2.5.dp else 1.dp, SkUi.color(if (waits) SkRole.PAGE_PAIR else if (picked) SkRole.MARK_ON else if (shown) SkRole.PAGE_AT else if (lone) SkRole.PAGE_PAIR else if (warn) SkRole.SHOT_BLURRED else SkRole.SHOT_FRAME), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         menu()
         picture?.let { Image(it, null, Modifier.fillMaxSize().padding(3.dp).alpha(if (page.out) 0.3f else 1f), contentScale = ContentScale.Fit) }
+        // the bar at the spine: where the other page of its pair lies
+        Spine(spine)
         if (page.out) Icon(Icons.Rounded.Block, stringResource(R.string.page_mark_out), tint = SkUi.color(SkRole.PAGE_OUT), modifier = Modifier.align(Alignment.Center).fillMaxSize(0.5f))
         if (picked) Icon(Icons.Rounded.CheckCircle, null, tint = SkUi.color(SkRole.MARK_ON), modifier = Modifier.align(if (blurred || bad) Alignment.BottomStart else Alignment.TopEnd).padding(3.dp).size(22.dp).clip(CircleShape).background(SkUi.color(SkRole.SHOT_GROUND)))
         else if (page.fix?.shaped == true) Icon(Icons.Rounded.Crop, stringResource(R.string.page_mark_hand), tint = SkUi.color(SkRole.PAGE_HAND),

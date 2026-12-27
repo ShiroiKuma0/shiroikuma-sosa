@@ -170,7 +170,11 @@ object Importer {
             val images = o.peek.images.takeIf { it.size == n }; val boxes = o.peek.boxes.takeIf { it.size == n }
             val trust = booleanArrayOf(true)
             val fresh = ArrayList<Shot>()
-            fun hand() { if (fresh.isNotEmpty()) { val some = fresh.toList(); fresh.clear(); ProjectStore.update(id) { it.copy(shots = it.shots + some) } } }
+            // The sides this app wrote into the file come with the pages, so that the book written again pairs them as before:
+            // kept as a page's side set by hand, where it is not a page that stands alone. Only a list that names every page counts.
+            val sides = o.peek.sides.takeIf { it.length == n }
+            val faces = ArrayList<shiroikuma.sosa.process.Fix>()
+            fun hand() { if (fresh.isNotEmpty()) { val some = fresh.toList(); val set = faces.toList(); fresh.clear(); faces.clear(); ProjectStore.update(id) { it.copy(shots = it.shots + some, fixes = it.fixes + set) } } }
             for (i in 0 until n) {
                 if (stop) return
                 val shot = pdf.openPage(i).use { page -> one(o.file, page, images?.get(i), boxes?.get(i), originals, thumbs, "%04d".format(i + 1), trust) }
@@ -180,6 +184,7 @@ object Importer {
                     if (words.isNotEmpty()) { Texts.give(ProjectStore.texts(id) ?: error("no storage"), shot.file.substringBeforeLast('.') + "_S", Export.said(words, boxes[i][0], boxes[i][1]), shot.width, shot.height); texts++ }
                 }
                 fresh.add(shot)
+                sides?.get(i)?.takeIf { it == 'L' || it == 'R' }?.let { faces.add(shiroikuma.sosa.process.Fix(shot.file, shot.time, "S", face = it.toString())) }
                 if (fresh.size >= 10) hand()
                 done = i + 1
             }

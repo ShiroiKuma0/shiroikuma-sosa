@@ -21,7 +21,12 @@ import java.io.File
 import kotlin.concurrent.thread
 
 /** One page of a book as the review shows it: the shot it came from (counted from 1), its record, its picture. */
-class BookPage(val shotNumber: Int, val shot: ShotRecord, val page: PageRecord?, val file: File?, val fix: shiroikuma.sosa.process.Fix? = null) {
+class BookPage(val shotNumber: Int, val shot: ShotRecord, val page: PageRecord?, val file: File?, val fix: shiroikuma.sosa.process.Fix? = null,
+    /** The side its shot stands for where the shot gives one page of a spread (`Shot.only`). */ val only: String = "") {
+    /** The side of the open book the page was found on: `L` or `R` for a page of a spread, `S` for a page taken by itself or out of a PDF. */
+    val found: String get() = only.ifEmpty { page?.side ?: "S" }.let { if (it == "L" || it == "R") it else "S" }
+    /** Where the page lies in the open book: as set by hand ([shiroikuma.sosa.process.Fix.face]), else as found. The export says it to a reader. */
+    val face: String get() = fix?.face?.takeIf { it.isNotEmpty() } ?: found
     /** What names the page among the pages of its book. */
     val key: String get() = shiroikuma.sosa.process.Fix.key(shot.shot, page?.side ?: "")
     /** Whether the page is left out of the book that is exported. */
@@ -95,8 +100,14 @@ object Processor {
             // a shot that gives one side only (`Shot.only`): that side, or the single page it shows
             val kept = if (shot.only.isEmpty()) r.pages else r.pages.filter { it.side == shot.only }.ifEmpty { r.pages.filter { it.side == "S" } }.ifEmpty { r.pages }
             kept.sortedBy { if (it.side == "S") 0 else if ((it.side == "R") == book.rightFirst) 0 else 1 }
-                .map { p -> BookPage(i + 1, r, p, p.file.takeIf { it.isNotEmpty() }?.let { f -> dir?.let { File(it, f) } }, book.fix(r.shot, p.side)) }
+                .map { p -> BookPage(i + 1, r, p, p.file.takeIf { it.isNotEmpty() }?.let { f -> dir?.let { File(it, f) } }, book.fix(r.shot, p.side), shot.only) }
         }
+    }
+
+    /** How many pages a book has: those made, and for a shot whose pages are not made yet as many as a shot of this book gives. */
+    fun count(book: Project): Int {
+        val records = records(book); val made = records.map { it.shot }.toSet()
+        return pages(book, records).size + book.shots.count { it.file !in made } * (if (book.framing == shiroikuma.sosa.project.Framing.SINGLE) 1 else 2)
     }
 
     /** Whether a shot's record still stands: made by the way of finding the book that is in use, and from the outline that is set for it by hand, or from none. */

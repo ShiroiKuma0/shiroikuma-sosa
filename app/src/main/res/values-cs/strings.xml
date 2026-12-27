@@ -256,7 +256,6 @@
     <string name="book_delete">Smazat knihu</string>
     <string name="book_delete_ask">Kniha „%1$s“ a její snímky (%2$d) budou navždy smazány.</string>
     <string name="book_delete_confirm">Smazat navždy</string>
-    <string name="book_shots">Snímků: %1$d</string>
     <string name="book_summary">Snímků: %1$d · rozmazaných: %2$d</string>
     <string name="book_writing">Zapisuje se: %1$d</string>
     <string name="book_capture">Snímat</string>
@@ -323,14 +322,14 @@
     <string name="sk_diag_capture_note">Jeden řádek na snímek: stav ostření při stisku, čekání na zaostření, čas, který potřeboval fotoaparát, a čas zápisu a měření souboru. Také to, co o sobě fotoaparát říká při spuštění. Žádný obraz se nezaznamenává.</string>
     <string name="sk_diag_kind_capture">Časování snímání</string>
     <string name="book_blurred">Rozmazaných: %1$d</string>
-    <string name="books_total">Knih: %1$d · snímků: %2$d</string>
+    <string name="books_total">Knih: %1$d · stránek: %2$d</string>
     <string name="sk_ui_sec_books">Knihy</string>
     <string name="sk_role_book_ui_icon">Ikona cesty na tuto stránku</string>
     <string name="sk_role_book_new_icon">„Nová kniha“: ikona</string>
     <string name="sk_role_book_icon">Kniha bez snímku: ikona</string>
     <string name="sk_role_book_cover_frame">Kniha: rámeček prvního snímku</string>
     <string name="sk_role_book_date">Kniha: datum</string>
-    <string name="sk_role_book_shots">Kniha: počet snímků</string>
+    <string name="sk_role_book_shots">Kniha: počet stránek</string>
     <string name="sk_role_book_blurred">Kniha: počet rozmazaných snímků</string>
     <string name="sk_role_book_capture_icon">„Snímat“: ikona</string>
     <string name="capture_scan">Skenovat</string>
@@ -542,7 +541,6 @@
     <string name="export_size">Asi %1$s</string>
     <string name="export_size_wait">Počítá se velikost…</string>
     <string name="export_choose">Zvolit adresář</string>
-    <string name="export_choose_note">Soubor dostane název podle názvu knihy.</string>
     <string name="export_writing_title">Zapisuje se PDF</string>
     <string name="export_writing">Stránka %1$d z %2$d</string>
     <string name="export_result">Stránek: %1$d · %2$s</string>
@@ -611,6 +609,7 @@
     <string name="sk_backup_copies_note">Vypnuto: taková kniha se vynechá. Zapnuto: přidá se vedle stávající a v názvu má „ze zálohy“.</string>
     <string name="sk_backup_copy_name">%1$s (ze zálohy)</string>
     <!-- the screens made plainer (2026-12-26) -->
+    <string name="book_pages">Stránek: %1$d</string>
     <string name="book_details">Název, autor, štítky</string>
     <string name="book_make">Vytvořit chybějící stránky (snímků: %1$d)</string>
     <string name="book_recut">Oříznout stránky znovu</string>
@@ -624,7 +623,6 @@
     <string name="attention_bad">Špatně čitelné: %1$d</string>
     <string name="attention_blurred">Rozmazané: %1$d</string>
     <string name="page_of">Stránka %1$d z %2$d</string>
-    <string name="page_all">Všechny stránky</string>
     <string name="page_more">Více</string>
     <string name="kind_text">Text</string>
     <string name="kind_grey">Šedá</string>
@@ -638,4 +636,40 @@
     <string name="group_shape">Tvar a velikost</string>
     <string name="group_book">V knize</string>
     <string name="group_about">O této stránce</string>
+    <!-- Which pages face each other: set by hand, and said to a reader in the exported PDF (0.14.0). -->
+    <string name="page_face_left">Levá stránka</string>
+    <string name="page_face_right">Pravá stránka</string>
+    <string name="page_face_alone">Samostatně</string>
+    <string name="pages_pair">Spárovat jako levou a pravou (%1$d)</string>
+    <string name="pages_alone">Ponechat samostatně (%1$d)</string>
+    <string name="page_pair_with">Spárovat s…</string>
+    <string name="page_pair_pick">Klepněte na stránku, která stojí proti stránce %1$d — hned před ní, nebo za ní. Klepnutím na stránku %1$d výběr zrušíte.</string>
+    <string name="page_pair_made">Stránka %1$d spárována se stránkou %2$d.</string>
+    <string name="page_pair_apart">Stránky %1$d a %2$d nejsou vedle sebe. Proti sobě mohou stát jen dvě stránky jdoucí po sobě.</string>
+    <string name="page_pair_left">Nespárováno.</string>
+    <string name="page_pair_from">Spárovat stránky odtud</string>
+    <string name="book_pair">Spárovat samostatné stránky</string>
+    <string name="book_pair_text">Stránky vyfotografované jednotlivě nebo převzaté z PDF se po dvou spojí jako levá a pravá. Exportované PDF to uvádí a čtečka, která zobrazuje dvě stránky vedle sebe, je drží pohromadě. Dvoustrany vyfotografované najednou zůstávají, jak jsou; stránka širší než vyšší zůstává samostatně.</string>
+    <string name="book_pair_first">První stránka je samostatně</string>
+    <string name="book_pair_do">Spárovat</string>
+    <string name="book_pair_undo">Zrušit párování</string>
+    <string name="book_pair_done">Párů v knize: %1$d</string>
+    <!-- The name of the exported file, a book's subtitle, and the marks of the pages that face each other (0.14.1). -->
+    <string name="details_subtitle">Podtitul</string>
+    <string name="details_subtitle_hint">Podtitul knihy</string>
+    <string name="export_name">Název souboru</string>
+    <string name="sk_ui_sec_filename">Název exportovaného souboru</string>
+    <string name="name_rules_row">Jak se soubor pojmenuje</string>
+    <string name="name_rules_note">Exportované PDF se nabízí pod názvem ve tvaru knihovny: název, podtitul, autoři, značky knihovny s číslem jazyka, rok vydání, štítky. Část, kterou kniha nemá, se vynechá.</string>
+    <string name="name_rules_example">Například: %1$s</string>
+    <string name="name_rules_always">Vždy přítomná část</string>
+    <string name="name_rules_between">Mezi názvem a podtitulem</string>
+    <string name="name_rules_languages">Čísla jazyků</string>
+    <string name="name_rules_code">Jazyk (cs, en, ja …)</string>
+    <string name="name_rules_number">Číslo</string>
+    <string name="name_rules_add">Přidat jazyk</string>
+    <string name="name_rules_remove">Odebrat</string>
+    <string name="name_rules_defaults">Výchozí</string>
+    <string name="sk_role_page_pair">Protilehlé stránky: značka u hřbetu</string>
+    <string name="attention_unpaired">Bez páru: %1$d</string>
 </resources>

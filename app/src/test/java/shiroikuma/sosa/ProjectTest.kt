@@ -333,4 +333,71 @@ class CaptureLayoutTest {
         val read = shiroikuma.sosa.export.Xmp.read(calibre)
         assertEquals("A B & C D", read.author); assertEquals("2026-12-20", read.published); assertEquals("2026-12-20", read.date); assertEquals("", read.publisher)
     }
+
+    @Test
+    fun aSideSetByHandIsKeptInTheBookAndStaysWhenThePageIsTakenAgain() {
+        fun shot(file: String, time: Long) = Shot(file, 0, 0, time, FocusMode.CONTINUOUS)
+        val book = Project("p", "p", 0, shots = listOf(shot("a.jpg", 1), shot("b.jpg", 1))).fixed("a.jpg", "S") { it.copy(face = "L", turn = 1) }.fixed("b.jpg", "S") { it.copy(face = "R") }
+        val back = ProjectJson.decode("p", ProjectJson.encode(book))!!
+        assertEquals("L", back.fix("a.jpg", "S")!!.face); assertEquals("R", back.fix("b.jpg", "S")!!.face)
+        // a retake: the page lies where it lay, what counted in the old picture falls
+        val again = back.with(shot("a.jpg", 2))
+        assertEquals("L", again.fix("a.jpg", "S")!!.face); assertEquals(0, again.fix("a.jpg", "S")!!.turn)
+        // taken back, nothing is kept of it
+        assertNull(back.fixed("b.jpg", "S") { it.copy(face = "") }.fix("b.jpg", "S"))
+        // an odd side in the file is none
+        assertNull(ProjectJson.decode("p", ProjectJson.encode(book).replace(Regex("\"face\"\\s*:\\s*\"R\""), "\"face\":\"X\""))!!.fix("b.jpg", "S"))
+    }
+
+    @Test
+    fun singlePagesArePairedTwoByTwo() {
+        val F = shiroikuma.sosa.project.Facing
+        fun pages(s: String) = s.map { c -> when (c) { 'w' -> shiroikuma.sosa.project.Facing.Page("S", wide = true); 'o' -> shiroikuma.sosa.project.Facing.Page("S", out = true); 'L', 'R' -> shiroikuma.sosa.project.Facing.Page(c.toString()); else -> shiroikuma.sosa.project.Facing.Page("S") } }
+        fun said(l: List<String?>) = l.joinToString("") { it ?: "-" }
+        // the picked pages: two by two, an odd one alone; a book read from the right has its right page first
+        assertEquals(listOf("L", "R", "L", "R"), F.pairs(4, false)); assertEquals(listOf("L", "R", "S"), F.pairs(3, false)); assertEquals(listOf("R", "L"), F.pairs(2, true)); assertEquals(listOf("S"), F.pairs(1, false))
+        // the whole book: the cover alone, the pages behind it in pairs, the last one alone where it has no second
+        assertEquals("SLRLRS", said(F.run(pages("ssssss"), 0, true, true, false)))
+        assertEquals("LRLRLR", said(F.run(pages("ssssss"), 0, true, false, false)))
+        assertEquals("SRLRLS", said(F.run(pages("ssssss"), 0, true, true, true)))
+        // photographed spreads stay as they are, and the pairs begin anew behind them; a wide page stands alone; a page left out is not counted
+        assertEquals("S--LR--S", said(F.run(pages("sLRssLRs"), 0, true, true, false)))
+        assertEquals("SLRSLR", said(F.run(pages("ssswss"), 0, true, true, false)))
+        assertEquals("SL-RS", said(F.run(pages("ssoss"), 0, true, true, false)))
+        assertEquals("-SLR", said(F.run(pages("osss"), 0, true, true, false)))
+        // from a page on: up to the next photographed spread, and the first of them is no cover
+        assertEquals("--LRS---", said(F.run(pages("sssssLRs"), 2, false, false, false)))
+        assertEquals("-LR", said(F.run(pages("sss"), 1, false, true, false)))
+        // what the sides come to
+        assertEquals(2, F.count("SLRLRLSR".map { it.toString() }, false)); assertEquals(1, F.count("SLRLR".map { it.toString() }, true)); assertEquals(2, F.count("SRLRL".map { it.toString() }, true))
+    }
+
+    @Test
+    fun aSubtitleIsKeptAndStandsBehindTheTitle() {
+        val book = Project("p", "Antická atletika", 0, subtitle = " Zrození sportu ")
+        assertEquals("Antická atletika: Zrození sportu", book.full); assertEquals("Antická atletika", book.copy(subtitle = " ").full)
+        assertEquals(" Zrození sportu ", ProjectJson.decode("p", ProjectJson.encode(book))!!.subtitle)
+        assertEquals("", ProjectJson.decode("p", ProjectJson.encode(book).replace(Regex("\"subtitle\"\\s*:\\s*\"[^\"]*\",?"), ""))!!.subtitle)
+    }
+
+    @Test
+    fun twoPagesInARowArePairedByHand() {
+        val F = shiroikuma.sosa.project.Facing
+        // two single pages: the earlier is the left one, whichever was named first
+        assertEquals(listOf(null, "L", "R", null), F.pair(listOf("S", "S", "S", "S"), 1, 2, false)); assertEquals(listOf(null, "L", "R", null), F.pair(listOf("S", "S", "S", "S"), 2, 1, false))
+        // a book read from the right
+        assertEquals(listOf("R", "L"), F.pair(listOf("S", "S"), 0, 1, true))
+        // a page between them that is not in the file does not part them; one that is does
+        assertEquals(listOf("L", null, "R"), F.pair(listOf("S", "", "S"), 0, 2, false)); assertEquals(null, F.pair(listOf("S", "S", "S"), 0, 2, false))
+        // a page with itself, a page that is not in the file, a place that is not there
+        assertEquals(null, F.pair(listOf("S", "S"), 1, 1, false)); assertEquals(null, F.pair(listOf("S", ""), 0, 1, false)); assertEquals(null, F.pair(listOf("S", "S"), 1, 2, false))
+        // the page that one of them faced until now stands alone: L R L R, the middle two paired
+        val to = F.pair(listOf("L", "R", "L", "R"), 1, 2, false)!!
+        assertEquals(listOf("S", "L", "R", "S"), to)
+        assertEquals(listOf(F.ALONE, F.FIRST, F.SECOND, F.ALONE), F.joined(to.map { it!! }, false).toList())
+        // two pages that are a pair already stay one, and nothing else moves
+        assertEquals(listOf(null, "L", "R"), F.pair(listOf("S", "L", "R"), 1, 2, false))
+        // a left page without the other, paired with the page behind it
+        assertEquals(listOf("L", "R", null), F.pair(listOf("L", "S", "S"), 0, 1, false))
+    }
 }

@@ -1,5 +1,72 @@
 # 白い熊 走査 — changelog
 
+## Unreleased
+
+### 白い熊 走査
+
+- 0.14.1+002 (not seen on the device before the build; 白い熊, 2026-12-27: “Spárovat s…” in a page's menu):
+  - **“Pair with…” in a page's menu in the grid of pages.** The page waits, in a thick frame of the pair's colour, and a
+    toast says to tap the page that faces it; a tap on the page right before or after it makes the two a pair — the
+    earlier one the left page, in a book read from the right the right one — and a toast names both. A tap on a page
+    that is not beside it says that only two pages in a row can face each other, and the page goes on waiting; a tap on
+    the waiting page itself, or the way back, leaves it. A page that one of the two faced until then stands alone.
+- 0.14.1+001 (not seen on the device before the build; 白い熊, 2026-12-27: “Make the semicolon the default.”, “Replace it
+  with a semicolon for the filename.”):
+  - **A semicolon stands between title and subtitle in the file's name**, where 0.14.1+000 had a comma:
+    `Antická atletika; Zrození sportu (Jean-Manuel Roubineau) -- [06][607][677] (2026) スポーツ.pdf`. It is the default of
+    the setting “Between title and subtitle”; a comma that was saved there stays until “Defaults” is pressed.
+  - **A colon in the file's name becomes a semicolon**, whatever stands between title and subtitle by the setting — in
+    the name that is offered and in one typed into the export's dialog. In 0.14.1+000 a colon in a title became what
+    the setting says, and elsewhere a space.
+- 0.14.1+000 (not seen on the device before the build; 白い熊, 2026-12-27: the file's name in the library's form; where
+  the pairs are seen):
+  - **The exported file is offered under a name in the library's form**: title, subtitle, the authors in brackets, behind
+    two dashes the library's marks — a part that is always there and the number of the book's language —, the year
+    published, the tags with commas between them, as in
+    `Antická atletika, Zrození sportu (Jean-Manuel Roubineau) -- [06][607][677] (2026) スポーツ.pdf`. A part the book does
+    not have is left out with its brackets; the part that is always there stays. A name too long for a file is shortened
+    at the subtitle first, then at the title. The export's dialog shows the name in a field, where it can be changed for
+    that one export; the text file beside the PDF has the same name. Before, the name was the title alone.
+  - **A book has a subtitle** (“Title, author, tags”). It stands beside the title in the file's name, and behind the
+    title and a colon in the title the PDF says of itself.
+  - **“Name of the exported file” on the UI page**: the part that is always there (`[06][607]`), what stands between
+    title and subtitle (a comma and a space), and the numbers of the languages — Czech 677, English 007, Japanese 227,
+    Russian 467, German 107 —, each of which can be changed, removed, and others added. Kept with the app's settings, so
+    it travels in Export / Import.
+  - **Pages that face each other are joined by a bar at the spine**, in the grid of pages and in the row of small
+    pictures under a page: on the right edge of the first page of a pair and the left edge of the second. A left or
+    right page that has no other page beside it wears the bar in the warning's colour. The bar's colour is a new role,
+    “Pages that face each other: the bar at the spine”.
+  - **“Not in a pair: N” above the grid of pages**, where the book has left or right pages: pressed, every page that is in
+    no pair gets a bold frame. The grid stays whole — the pages around such a page are what it is judged by.
+- 0.14.0+000 (not seen on the device before the build; 白い熊, 2026-12-27: facing pages marked in the PDF, so that a reader
+  can show them side by side):
+  - **The exported PDF says which pages face each other.** Every page has a side — left, right, or standing alone —, and
+    the file carries them as one entry of its description, `/SKSides`, a letter a page (`SLRLR…`). 白い熊 書籍閲覧 reads it
+    and, in its two-page view, shows a left page and the right page behind it as one row; a page that stands alone is a
+    row of its own. A book in which no page is a left or a right one gets no entry, and a reader pairs it as any other
+    file. Nothing else in the file changes.
+  - **A PDF of this app's making is taken in with its pages' sides**, so that the book written again is the same file.
+  - **Pages can be paired by hand**, for a book photographed page by page or taken in from another PDF, in four ways:
+    “Left page / Right page / Alone” for one page (behind “More”, under “In the book”); “Pair as left and right” and
+    “Stand alone” for the picked pages (“Actions”); “Pair the pages from here” in a page's menu in the grid, which pairs
+    that page and the single pages behind it up to the next photographed spread; and “Pair the single pages” in the
+    book's ⋮ menu for the whole book, with “The first page stands alone” for the cover and “Undo the pairing”. Pages are
+    put together two by two; one left without a second stands alone, and so does a page wider than high. Photographed
+    spreads stay as they are. A page's cell in the grid names its side.
+  - A side set by hand stays with its page when the page is taken again, as its kind does.
+  - Signing: the gitignored `keystore.properties` now holds the passwords itself, as the fork rules say; no password file
+    beside the keystore is read any more.
+- 0.13.0+001 (not seen on the device before the build; 白い熊, 2026-12-26):
+  - **The list of books counts pages.** A book's row says how many pages it has, and the line above the list how many all
+    books have together; until now both counted shots. A shot whose pages are not made yet counts as two pages — one in a
+    book of single pages.
+  - **The other pages stand under the page shown**, as a row of small pictures that is pushed sideways: the page shown in
+    the middle in the frame of its place, each with its number, a blurred or badly read one in a red frame. A tap goes to
+    that page. With a filter on, the row holds the pages that pass it. It takes the place of the two arrows and “All
+    pages”: the arrow at the head leads back to all pages, a swipe over the page to the next.
+  - “Reads badly” and “Blurred” are smaller and stand side by side on the folded screen, which leaves the page more room.
+
 ## 0.13.0+000 — 2026-12-26
 
 ### 白い熊 走査

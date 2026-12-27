@@ -457,4 +457,63 @@ class ExportTest {
         // "Read the text again" throws the confirmations away with everything else
         assertTrue(T.confirm(whole, marked())); T.forget(whole); assertTrue(!T.sure(whole).exists()); assertEquals(0, T.steps(whole))
     }
+
+    @Test
+    fun thePagesSidesAreWrittenAndReadBack() {
+        val w = 64; val h = 96; val bits = G4.encode(ByteArray(w * h) { 255.toByte() }, w, h)
+        fun file(sides: String, pages: Int = 5): ByteArray = ByteArrayOutputStream().also { out ->
+            val pdf = Pdf(out, "題 (1)", "白い熊", "test", "D:20261227120000", true, sides = sides)
+            repeat(pages) { pdf.bilevel(w, h, bits, 100.0, 150.0) }
+            pdf.close()
+        }.toByteArray()
+        fun peek(bytes: ByteArray) = java.io.File.createTempFile("sides", ".pdf").let { f -> f.writeBytes(bytes); shiroikuma.sosa.export.PdfPeek.read(f).also { f.delete() } }
+        val marked = file("SRLRL")
+        assertTrue(String(marked, Charsets.ISO_8859_1).contains("/SKSides (SRLRL)"))
+        val found = peek(marked)
+        assertEquals("SRLRL", found.sides); assertEquals("題 (1)", found.title); assertEquals(5, found.boxes.size)
+        // written again with what was read, the file is the same
+        assertArrayEquals(marked, file(found.sides))
+        // a list that does not name every page, or names something else, is not written; a file without one says nothing
+        assertTrue(!String(file("SRL"), Charsets.ISO_8859_1).contains("SKSides")); assertTrue(!String(file("SRLRX"), Charsets.ISO_8859_1).contains("SKSides"))
+        assertEquals("", peek(file("")).sides)
+        // a book of pages that all stand alone gets no list: a reader pairs such a file as any other
+        val p = java.io.File("x.png")
+        assertEquals("", Export.sides(listOf(Export.Page(p, true), Export.Page(p, true, side = "S"))))
+        assertEquals("SLRS", Export.sides(listOf(Export.Page(p, true), Export.Page(p, true, side = "L"), Export.Page(p, true, side = "R"), Export.Page(p, true, side = "?"))))
+    }
+
+    @Test
+    fun theNameOfTheFileIsInTheLibrarysForm() {
+        val N = shiroikuma.sosa.export.BookName
+        // 白い熊's own example (2026-12-27), with the semicolon 白い熊 then chose between title and subtitle
+        assertEquals("Antická atletika; Zrození sportu (Jeon-Manuel Roubineau) -- [06][607][677] (2026) スポーツ.pdf",
+            N.of("Antická atletika", "Zrození sportu", "Jeon-Manuel Roubineau", "cs", "2026-03-14", "スポーツ"))
+        // … and as it was first given, with a comma set in the rules; a colon is a semicolon whatever the rules say
+        val comma = shiroikuma.sosa.export.BookName.Rules(between = ", ")
+        assertEquals("Antická atletika, Zrození sportu (Jeon-Manuel Roubineau) -- [06][607][677] (2026) スポーツ.pdf",
+            N.of("Antická atletika", "Zrození sportu", "Jeon-Manuel Roubineau", "cs", "2026-03-14", "スポーツ", comma))
+        assertEquals("A; B, S at 12;30 -- [06][607].pdf", N.of("A : B", "S at 12:30", "", "", "", "", comma))
+        // several authors and tags; a colon in the title becomes a semicolon; a language with its region
+        assertEquals("Olympijský mýtus; Hry (Vojtěch Jírovec & Martin Vait) -- [06][607][007] (1999) sport, dějiny.pdf",
+            N.of("Olympijský mýtus: Hry", "", "Vojtěch Jírovec & Martin Vait", "en-GB", "1999", "sport , dějiny,"))
+        // what the book does not have is left out with its brackets; the part that is always there stays
+        assertEquals("相撲の本 -- [06][607].pdf", N.of("相撲の本", "", "", "", "", ""))
+        assertEquals("T (A) -- [06][607] (2001).pdf", N.of("T", " ", "A", "fr", "in 2001", ""))
+        // the rules as they are set: another part, another sign between the two titles, a language added
+        val rules = shiroikuma.sosa.export.BookName.Rules("[1]", "; ", mapOf("fr" to "337"))
+        assertEquals("T; S -- [1][337].pdf", N.of("T", "S", "", "FR", "", "", rules))
+        assertEquals("T; S (A) x.pdf", N.of("T", "S", "A", "cs", "", "x", shiroikuma.sosa.export.BookName.Rules("", "; ", emptyMap())))
+        // what a name cannot hold goes; a name is never empty
+        assertEquals("a b c (d e) -- [06][607].pdf", N.of("a/b\\c?", "", "d|e", "", "", ""))
+        assertEquals("book -- [06][607].pdf", N.of(" ", "", "", "", "", ""))
+        // too long: the subtitle is shortened first, then the title; the rest stays whole
+        val long = N.of("題".repeat(30), "副".repeat(100), "著者", "ja", "2020", "相撲")
+        assertTrue(long.toByteArray(Charsets.UTF_8).size <= N.MOST); assertTrue(long.startsWith("題".repeat(30) + "; 副")); assertTrue(long.endsWith(" (著者) -- [06][607][227] (2020) 相撲.pdf"))
+        val longer = N.of("題".repeat(120), "副".repeat(100), "著者", "ja", "2020", "相撲")
+        assertTrue(longer.toByteArray(Charsets.UTF_8).size <= N.MOST); assertTrue(!longer.contains("副")); assertTrue(longer.startsWith("題題題")); assertTrue(longer.endsWith(" (著者) -- [06][607][227] (2020) 相撲.pdf"))
+        // a name typed by hand
+        assertEquals("My; book.pdf", N.typed(" My: book.PDF ")); assertEquals("x.pdf", N.typed("x")); assertEquals("book.pdf", N.typed("  "))
+        // the numbers as the settings keep them
+        assertEquals(N.NUMBERS, N.numbers(N.line(N.NUMBERS))); assertEquals(mapOf("fr" to "337"), N.numbers(" FR = 337 ;;=1;x="))
+    }
 }

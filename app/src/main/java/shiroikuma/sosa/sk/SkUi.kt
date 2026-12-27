@@ -132,6 +132,7 @@ enum class SkRole(val key: String, val group: SkGroup, val default: Int, @String
     PAGE_HAND("page_hand", SkGroup.SHOTS, Sk.LIGHT_BLUE, R.string.sk_role_page_hand),
     PAGE_OUT("page_out", SkGroup.SHOTS, Sk.ORANGE, R.string.sk_role_page_out),
     PAGE_AT("page_at", SkGroup.SHOTS, Sk.YELLOW, R.string.sk_role_page_at),
+    PAGE_PAIR("page_pair", SkGroup.SHOTS, Sk.VIOLET, R.string.sk_role_page_pair),
     CUT_FRAME("cut_frame", SkGroup.SHOTS, Sk.YELLOW, R.string.sk_role_cut_frame),
     CUT_CASING("cut_casing", SkGroup.SHOTS, Sk.BLACK, R.string.sk_role_cut_casing),
     CUT_SHADE("cut_shade", SkGroup.SHOTS, Sk.BLACK, R.string.sk_role_cut_shade),

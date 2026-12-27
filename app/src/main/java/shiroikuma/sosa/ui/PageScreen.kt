@@ -45,7 +45,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Translate
 import shiroikuma.sosa.work.Texts
@@ -54,6 +53,8 @@ import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.Composable
@@ -115,9 +116,9 @@ fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
                 val bad = remember(pages, book.shots, book.language, Processor.read) { pages.indices.filter { Review.has(pages[it], Review.BAD, book) } }
                 val soft = remember(pages, book.shots, SkUi.size(SkSize.BLUR_SHARE), SkUi.size(SkSize.BLUR_EDGE)) { pages.indices.filter { Review.has(pages[it], Review.BLURRED, book) } }
                 fun next(of: List<Int>) { (of.firstOrNull { it > index } ?: of.firstOrNull())?.let(onIndex) }
-                Attention(bad.size, soft.size, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onBad = { next(bad) }, onBlurred = { next(soft) })
+                Attention(bad.size, soft.size, Modifier.padding(horizontal = 12.dp, vertical = 2.dp), onBad = { next(bad) }, onBlurred = { next(soft) })
             }
-            PagePane(bookId, index, Modifier.fillMaxWidth().weight(1f), onIndex, onShot, onRetake, onAll = onBack)
+            PagePane(bookId, index, Modifier.fillMaxWidth().weight(1f), onIndex, onShot, onRetake, alone = true)
         }
     }
 }
@@ -125,14 +126,14 @@ fun PageScreen(bookId: String, index: Int, onBack: () -> Unit, onIndex: (Int) ->
 /**
  * One page, whole: swipe left for the next and right for the one before; pinch to enlarge, drag to move, tap twice for
  * point by point and back. The picture has all the room but for a foot (白い熊, 2026-12-26): the way to the pages beside it
- * — and, with [onAll], back to all of them —, and the few things done most: the cut, the retake, the text. Everything
+ * — [alone] on the screen as a row of small pictures, beside the grid as two arrows —, and the few things done most: the cut, the retake, the text. Everything
  * else that can be set for the page by hand lies under “More”, in a panel that is pulled up from the foot, under
  * headings; there, too, what is known of the page. Only what is wrong with it stays in sight. “Trim” lays the frame of the
  * cut over the page's whole picture ([CutEditor]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> Unit, onShot: (Int) -> Unit, onRetake: (String, String) -> Unit, onAll: (() -> Unit)? = null) {
+fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> Unit, onShot: (Int) -> Unit, onRetake: (String, String) -> Unit, alone: Boolean = false) {
     val book = ProjectStore.get(bookId)
     val pages = remember(book?.pages, book?.shots, book?.rightFirst, book?.fixes) { book?.let { Processor.pages(it) }.orEmpty() }
     val page = pages.getOrNull(index)
@@ -442,6 +443,12 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
         // a text set by hand, or come with a PDF, can be thrown away for the page to be read anew
         if (whole != null && remember(whole.path, Processor.read) { Texts.given(whole).isFile || Texts.sure(whole).isFile }) pill("page_text_again") { SkPill(stringResource(R.string.page_text_again), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.PAGE_HAND)) { forgetting = true } }
         pill("page_language") { SkPill(stringResource(R.string.page_language), opens = true, icon = Icons.Rounded.Translate, iconTint = SkUi.color(SkRole.ICON_MESSAGE)) { asking = true } }
+        // Where the page lies in the open book (白い熊, 2026-12-27): what a reader pairs the pages by. A page of a photographed
+        // spread says it itself; one taken by itself, or out of a PDF, stands alone until it is told otherwise.
+        val faces = listOf("L", "R", "S")
+        pill("page_face") { Segments(listOf(Segment(stringResource(R.string.page_face_left)), Segment(stringResource(R.string.page_face_right)), Segment(stringResource(R.string.page_face_alone))), chosen = faces.indexOf(page.face)) { to ->
+            if (faces[to] != page.face) ProjectStore.fix(bookId, page.shot.shot, p.side) { it.copy(face = if (faces[to] == page.found) "" else faces[to]) }
+        } }
         if (page.out) pill("page_out") { SkPill(stringResource(R.string.page_take_in), icon = Icons.Rounded.Visibility, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = false) } } }
         else pill("page_out") { SkPill(stringResource(R.string.page_leave_out), icon = Icons.Rounded.VisibilityOff, iconTint = SkUi.color(SkRole.PAGE_OUT)) { set { it.copy(out = true) } } }
         if (page.fix?.shaped == true) pill("page_auto") { SkPill(stringResource(R.string.page_auto), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { set { it.copy(cut = null, whole = false, kind = "", erase = emptyList(), turn = 0, tilt = 0, dark = 0, bright = 0, contrast = 0, sat = 0, paper = 0) } } }
@@ -471,11 +478,12 @@ fun PagePane(bookId: String, index: Int, modifier: Modifier, onIndex: (Int) -> U
     val foot: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().background(SkUi.color(SkRole.GROUND))) {
             if (warn.isNotEmpty()) Text(warn, color = SkUi.color(SkRole.SHOT_BLURRED), fontSize = SkUi.size(SkSize.NOTE_SIZE).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            // Alone on the screen, the other pages as a row of small pictures, and nothing else (白い熊, 2026-12-26): a tap or a
+            // swipe over the page leads on, the arrow at the head back to all of them. Beside the grid, which shows the pages, two arrows.
+            if (alone) PageStrip(book, pages, passing, index, onIndex)
+            else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SignButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.shot_previous), enabled = beside(-1) != null) { beside(-1)?.let(onIndex) }
-                // alone on the screen, the way back to all the pages; beside their grid, which of them this is
-                if (onAll != null) SkPill(stringResource(R.string.page_all), icon = Icons.Rounded.GridView, iconTint = SkUi.color(SkRole.ICON_CONTACT)) { keep(); onAll() }
-                else Text(stringResource(R.string.page_pane_title, index + 1, pages.size), color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.page_pane_title, index + 1, pages.size), color = SkUi.color(SkRole.LIST_PRIMARY), fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, fontWeight = FontWeight.Bold)
                 SignButton(Icons.AutoMirrored.Rounded.ArrowForward, stringResource(R.string.shot_next), enabled = beside(1) != null) { beside(1)?.let(onIndex) }
             }
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -623,6 +631,55 @@ fun ToneScales(look: Fix, text: Boolean, grey: Boolean, all: Boolean = false, on
 }
 
 /** The pills of a page that stand in the foot under its picture, always in sight. */
+/**
+ * The pages of a book as a row of small pictures that is pushed sideways (白い熊, 2026-12-26), under the page shown: those
+ * that pass the review, and the page shown among them wherever it stands. The page shown wears the frame of its place and
+ * is brought to the middle; a page that wants a look — not made, blurred, read badly — wears the warning's. A tap goes there.
+ */
+@Composable
+private fun PageStrip(book: shiroikuma.sosa.project.Project, pages: List<shiroikuma.sosa.work.BookPage>, passing: List<Int>, index: Int, onIndex: (Int) -> Unit) {
+    val among = remember(passing, index) { if (index in passing) passing else (passing + index).sorted() }
+    val at = among.indexOf(index)
+    val high = 76.dp; val wide = high * 0.72f; val edge = 12.dp
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val note = SkUi.size(SkSize.NOTE_SIZE).sp * 0.85f
+    // which pages face each other: a bar at the spine, as in the grid
+    val joined = remember(pages, book.rightFirst) { shiroikuma.sosa.project.Facing.joined(pages.map { if (it.page == null || it.out) "" else it.face }, book.rightFirst) }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        val aside = with(androidx.compose.ui.platform.LocalDensity.current) { ((maxWidth - wide) / 2 - edge).roundToPx() }
+        var placed by remember { mutableStateOf(false) }
+        LaunchedEffect(at, aside) {
+            if (at < 0) return@LaunchedEffect
+            if (placed) state.animateScrollToItem(at, -aside) else { state.scrollToItem(at, -aside); placed = true }
+        }
+        androidx.compose.foundation.lazy.LazyRow(
+            state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(among.size, key = { pages[among[it]].key }) { n ->
+                val i = among[n]; val page = pages[i]; val file = page.file
+                val picture by produceState<ImageBitmap?>(null, file?.path, file?.lastModified()) {
+                    value = if (file == null) null else withContext(Dispatchers.IO) { Pictures.small(file, 200)?.asImageBitmap() }
+                }
+                val warn = remember(page.key, page.shot.time, book.shots, Processor.read) { file == null || Review.has(page, Review.BLURRED, book) || Review.has(page, Review.BAD, book) }
+                val here = i == index
+                val shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp)
+                Box(
+                    Modifier.height(high).width(wide).clip(shape).background(SkUi.color(SkRole.SHOT_GROUND))
+                        .border(if (here) 3.dp else if (warn) 2.dp else 1.dp, SkUi.color(if (here) SkRole.PAGE_AT else if (warn) SkRole.SHOT_BLURRED else SkRole.SHOT_FRAME), shape)
+                        .clickable(enabled = !here) { onIndex(i) },
+                ) {
+                    picture?.let { androidx.compose.foundation.Image(it, null, Modifier.fillMaxSize().padding(3.dp).alpha(if (page.out) 0.3f else 1f), contentScale = androidx.compose.ui.layout.ContentScale.Fit) }
+                    Spine(joined.getOrElse(i) { shiroikuma.sosa.project.Facing.OUT }, 3.dp)
+                    Text(
+                        (i + 1).toString(), color = SkUi.color(SkRole.SHOT_NUMBER), fontSize = note, lineHeight = note * 1.1f, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).background(SkUi.color(SkRole.SHOT_GROUND)).padding(horizontal = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 private val FOOT_PILLS = listOf("page_cut", "shot_retake", "page_text_review")
 
 /** The panel behind “More”: its headings, and under each the pills of the page that belong there, where there are such. */
@@ -631,5 +688,5 @@ private val PANEL = listOf(
     R.string.group_kind to listOf("page_kind"),
     R.string.group_text to listOf("page_text_sure", "page_text_again", "page_language"),
     R.string.group_shape to listOf("shot_outline", "shot_outline_one", "shot_outline_two", "page_base", "page_base_auto"),
-    R.string.group_book to listOf("page_out", "page_retake_both", "page_shot", "page_auto"),
+    R.string.group_book to listOf("page_face", "page_out", "page_retake_both", "page_shot", "page_auto"),
 )

@@ -110,6 +110,8 @@ data class Project(
     val outlines: List<shiroikuma.sosa.process.Outline> = emptyList(),
     /** Who wrote the book: it goes into the exported file beside the title, which is [name]. */
     val author: String = "",
+    /** The book's subtitle (白い熊, 2026-12-27): beside the title in the name of the exported file, behind it in the file's own title ([full]). */
+    val subtitle: String = "",
     /**
      * What else the book says of itself in its file (`export.Tags`): its tags, with commas between them; the code of its
      * language — empty for the language its text is read in —; when it was published; the day it came into the library —
@@ -126,6 +128,9 @@ data class Project(
      */
     val baseWide: Double = 0.0, val baseHigh: Double = 0.0,
 ) {
+    /** The book's whole title as its file says it: the title, and behind a colon the subtitle where there is one. */
+    val full: String get() = if (subtitle.isBlank()) name else name.trim() + ": " + subtitle.trim()
+
     /** The size set by hand for the book's text pages, as [shiroikuma.sosa.process.Cut.book] takes it; null where none is set. */
     val base: DoubleArray? get() = if (baseWide > 0 && baseHigh > 0) doubleArrayOf(baseWide, baseHigh) else null
 
@@ -214,11 +219,12 @@ data class Project(
     }
 
     /**
-     * What stays of the correction [f] when its page is taken again as [shot]: the kind set by hand. A page of colour is one
+     * What stays of the correction [f] when its page is taken again as [shot]: the kind set by hand, and the side the page has
+     * in the open book ([Fix.face]) — the page lies where it lay. A page of colour is one
      * in every picture of it, while a cut or an erased region counts in the old one. (Page 4 of 白い熊's “Antická atletika”,
      * orange paper set to colour, came back black and white from its retake, 2026-12-23.)
      */
-    private fun kind(f: Fix, shot: Shot): List<Fix> = if (f.kind.isEmpty()) emptyList() else listOf(Fix(shot.file, shot.time, f.side, kind = f.kind))
+    private fun kind(f: Fix, shot: Shot): List<Fix> = if (f.kind.isEmpty() && f.face.isEmpty()) emptyList() else listOf(Fix(shot.file, shot.time, f.side, kind = f.kind, face = f.face))
 
     /** The book without the shots [files]. A shot that shared its spread with one of them (`Shot.mate`) gives both its pages again. */
     fun without(files: Set<String>): Project = copy(shots = shots.filter { it.file !in files }.map { if (it.mate in files) it.copy(only = "", mate = "") else it })
@@ -251,7 +257,7 @@ object ProjectJson {
         put("right_first", project.rightFirst)
         put("capture_size", project.captureSize.key)
         put("page_numbers", project.pageNumbers)
-        put("author", project.author)
+        put("author", project.author); put("subtitle", project.subtitle)
         put("tags", project.tags); put("tongue", project.tongue); put("published", project.published); put("added", project.added); put("publisher", project.publisher)
         put("quality", project.quality)
         put("language", project.language)
@@ -297,7 +303,7 @@ object ProjectJson {
             rightFirst = o.optInt("version", 1) >= 2 && o.optBoolean("right_first", false),
             captureSize = CaptureSize.of(o.optString("capture_size")),
             pageNumbers = o.optBoolean("page_numbers", true),
-            author = o.optString("author", ""),
+            author = o.optString("author", ""), subtitle = o.optString("subtitle", ""),
             tags = o.optString("tags", ""), tongue = o.optString("tongue", ""), published = o.optString("published", ""), added = o.optString("added", ""), publisher = o.optString("publisher", ""),
             quality = o.optInt("quality", 1).coerceIn(0, 9),
             language = o.optString("language", "").takeIf { it.length <= 8 && it.all { c -> c in 'a'..'z' } } ?: "",

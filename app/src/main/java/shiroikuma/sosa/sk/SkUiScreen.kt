@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -176,6 +177,7 @@ fun SkUiScreen(onBack: () -> Unit, onOpenAppSettings: (() -> Unit)?) {
         PageSection("capture", R.string.sk_ui_sec_capture, Icons.Rounded.PhotoCamera, SkRole.SEC_FRAME, rows = skGroupRows(SkGroup.CAPTURE)) { GroupSection(SkGroup.CAPTURE) },
         PageSection("shots", R.string.sk_ui_sec_shots, Icons.Rounded.GridView, SkRole.SEC_CONTROLS, rows = skGroupRows(SkGroup.SHOTS)) { GroupSection(SkGroup.SHOTS) },
         PageSection("filters", R.string.sk_ui_sec_filters, Icons.Rounded.FilterList, SkRole.SEC_CONTROLS, rows = skGroupRows(SkGroup.FILTERS)) { GroupSection(SkGroup.FILTERS) },
+        PageSection("filename", R.string.sk_ui_sec_filename, Icons.Rounded.DriveFileRenameOutline, SkRole.SEC_WORDS, rows = listOf(skRow(R.string.name_rules_row, R.string.name_rules_note, R.string.name_rules_languages))) { shiroikuma.sosa.ui.FileNameSection() },
         PageSection("diagnostics", R.string.sk_ui_sec_diag, Icons.Rounded.BugReport, SkRole.SEC_WARN, rows = diagRows) { DiagSection() },
         PageSection("section_icons", R.string.sk_ui_sec_section_icons, Icons.Rounded.Category, SkRole.SEC_BASE, preview = { SectionIconsPreview() }, rows = skGroupRows(SkGroup.SECTION_ICONS)) { GroupSection(SkGroup.SECTION_ICONS) },
         PageSection("backup", R.string.sk_ui_sec_backup, Icons.Rounded.ImportExport, SkRole.SEC_REACH, rows = listOf(skRow(R.string.sk_backup_open)), words = listOf(R.string.sk_backup_intro)) { BackupSection() },
