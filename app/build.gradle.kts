@@ -18,16 +18,13 @@ val versionCodeProperty = (project.findProperty("FORK_VERSION_CODE") as String?)
 val fullVersionName = "$appVersion+${buildNumber.toString().padStart(3, '0')}"
 
 // --- release signing from a gitignored keystore.properties ---------------------------------------
-// storeFile / keyAlias / storePasswordFile / keyPasswordFile. The password is read from a file
-// outside the tree (mode 600), so it is never written in a tracked file or a command line.
+// storeFile / keyAlias / storePassword / keyPassword. The file is never tracked (mode 600), so the
+// password is never written in a tracked file or a command line.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
 }
 val useKeystoreProperties = keystorePropertiesFile.exists()
-fun keystoreSecret(name: String): String? =
-    keystoreProperties.getProperty(name)
-        ?: keystoreProperties.getProperty("${name}File")?.let { file(it).readText().trim() }
 
 android {
     namespace = "shiroikuma.sosa"
@@ -50,9 +47,9 @@ android {
         if (useKeystoreProperties) {
             create("release") {
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreSecret("storePassword")
+                storePassword = keystoreProperties.getProperty("storePassword")
                 keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreSecret("keyPassword")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
             }
         }
     }
