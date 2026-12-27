@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.13.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.14.1+002`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -85,6 +85,16 @@ with it.
   paper.
 - **A book's details travel in its PDF.** Title, author, tags, language, published, date and
   publisher, as Calibre keeps them: written into the exported file, read out of one taken in.
+- **Facing pages stay facing.** The PDF says which pages lie opposite each other in the open
+  book, so that a reader — 白い熊 書籍閲覧 does — can show a left and a right page as one row
+  and a cover or a plate by itself. Spreads that were photographed are pairs already; single
+  pages are paired by hand: one page, a page with the page beside it, the picked pages, from a
+  page on, or the whole book. In the grid a bar at the spine joins the two pages of a pair, and
+  “Not in a pair” frames the others.
+- **A file name in the form of your library.** The export offers a name put together from the
+  book's details — title, subtitle, authors, marks of your own with a number for the language,
+  the year, the tags — and shows it in a field to change. What the marks are and which number a
+  language has is set on the UI page.
 - **A page shows its picture first.** Under it only what is needed most — the arrows to the
   page before and after, “All pages”, “Trim”, “Retake”, “Check the text” — and everything else
   behind “More”, a panel under plain headings that comes up from the foot.
