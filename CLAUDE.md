@@ -265,7 +265,7 @@ In the user-visible text a scan project is a “book” (本).
   `PagePane` in `PageScreen.kt`): the foot holds what is wrong with the page in red (`warn`), the other pages as a row of small
   pictures pushed sideways (`PageStrip`, 0.13.0+001: those that pass the review, the page shown in the middle; beside the
   grid two arrows and the place “Page n / N” instead) and the pills of `FOOT_PILLS` —
-  trim, retake, the text — with “More”. “More” — or a drag upwards — lays the panel bare (`panel`; `PullUp` with `scroll`,
+  trim, retake, on a page of a spread the retake of both pages (白い熊, 2026-12-29), the text — with “More”. “More” — or a drag upwards — lays the panel bare (`panel`; `PullUp` with `scroll`,
   so that the panel scrolls under the finger): the other pills under the headings of `PANEL`, in a fixed order, and “About
   this page” last. A new pill of the page is added with `pill("<key>") { … }` and its key put into `FOOT_PILLS` or under a
   heading of `PANEL`; a choice of several is one `Segments`. Never a column of all pills under the picture again: in

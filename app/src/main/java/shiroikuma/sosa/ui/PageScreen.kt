@@ -680,7 +680,8 @@ private fun PageStrip(book: shiroikuma.sosa.project.Project, pages: List<shiroik
     }
 }
 
-private val FOOT_PILLS = listOf("page_cut", "shot_retake", "page_text_review")
+// The retake of both pages stands beside the retake of the one (白い熊, 2026-12-29); only a page of a spread has it.
+private val FOOT_PILLS = listOf("page_cut", "shot_retake", "page_retake_both", "page_text_review")
 
 /** The panel behind “More”: its headings, and under each the pills of the page that belong there, where there are such. */
 private val PANEL = listOf(
@@ -688,5 +689,5 @@ private val PANEL = listOf(
     R.string.group_kind to listOf("page_kind"),
     R.string.group_text to listOf("page_text_sure", "page_text_again", "page_language"),
     R.string.group_shape to listOf("shot_outline", "shot_outline_one", "shot_outline_two", "page_base", "page_base_auto"),
-    R.string.group_book to listOf("page_face", "page_out", "page_retake_both", "page_shot", "page_auto"),
+    R.string.group_book to listOf("page_face", "page_out", "page_shot", "page_auto"),
 )

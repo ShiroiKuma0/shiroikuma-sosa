@@ -1,9 +1,13 @@
 # 白い熊 走査 — changelog
 
-## 0.14.1+002 — 2026-12-27
+## 0.14.1+003 — 2026-12-29
 
 ### 白い熊 走査
 
+- 0.14.1+003 (not seen on the device before the build; 白い熊, 2026-12-29: “retake-both-sides should be visible here too.”):
+  - **“Retake both pages” stands under the page itself**, right behind “Retake”, on a page of a photographed spread —
+    no longer behind “More”, where it stood under the book's heading. On the folded screen the foot of such a page has
+    three rows of pills instead of two.
 - 0.14.1+002 (not seen on the device before the build; 白い熊, 2026-12-27: “Spárovat s…” in a page's menu):
   - **“Pair with…” in a page's menu in the grid of pages.** The page waits, in a thick frame of the pair's colour, and a
     toast says to tap the page that faces it; a tap on the page right before or after it makes the two a pair — the
