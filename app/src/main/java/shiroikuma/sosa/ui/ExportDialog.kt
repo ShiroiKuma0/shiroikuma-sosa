@@ -2,8 +2,6 @@ package shiroikuma.sosa.ui
 
 import android.graphics.Bitmap
 import android.text.format.Formatter
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,6 +56,7 @@ import shiroikuma.sosa.sk.SkRole
 import shiroikuma.sosa.sk.SkSize
 import shiroikuma.sosa.sk.SkTextField
 import shiroikuma.sosa.sk.SkUi
+import shiroikuma.sosa.sk.rememberSaveChoice
 import shiroikuma.sosa.sk.skPillFrame
 import shiroikuma.sosa.sk.skPillShape
 import shiroikuma.sosa.work.Exporter
@@ -66,7 +65,7 @@ import kotlin.math.roundToInt
 
 /**
  * A book written out as a PDF: first what is wanted — the author, the quality, with a look at a dense page and the size the
- * file comes to —, then the directory in the system's picker, then how far the writing is, and how it ended.
+ * file comes to —, then the directory and the name in the file dialog, then how far the writing is, and how it ended.
  */
 @Composable
 fun ExportDialog() {
@@ -126,7 +125,7 @@ fun ExportDialog() {
     // field offers the name again.
     val offered = remember(book.name, book.subtitle, author, book.tags, book.tongue, book.language, book.published) { Exporter.offered(context, book.copy(author = author.trim())) }
     var typed by remember(id) { mutableStateOf<String?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> if (tree != null) Exporter.start(context, id, tree, typed ?: offered) }
+    val pick = rememberSaveChoice(stringResource(R.string.export_what, book.name), name = { typed ?: offered }, start = { Exporter.last(context) }, writes = { Exporter.writes(context, it) }) { directory, name, replace -> Exporter.start(context, id, directory, name, replace) }
     // the size the file comes to, and the look of a dense page: worked out behind the screen, anew for every quality
     val size by produceState(-2L, id, level, pages.size) { value = -2; value = withContext(Dispatchers.Default) { Exporter.estimate(book, level) { isActive } } }
     val looks by produceState(emptyList<Bitmap>(), id, level, pages.size) { value = withContext(Dispatchers.Default) { Exporter.previews(book, level) } }
@@ -134,7 +133,7 @@ fun ExportDialog() {
         onDismiss = { keep(); Exporter.close() }, wide = true, title = stringResource(R.string.export_title), icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE),
         buttons = {
             SkPill(stringResource(R.string.sk_cancel)) { keep(); Exporter.close() }
-            SkPill(stringResource(R.string.export_choose), main = true, opens = true, icon = Icons.Rounded.FolderOpen, enabled = pages.isNotEmpty()) { keep(); pick.launch(Exporter.last(context)) }
+            SkPill(stringResource(R.string.export_choose), main = true, opens = true, icon = Icons.Rounded.FolderOpen, enabled = pages.isNotEmpty()) { keep(); pick() }
         },
     ) {
         Text(book.name, fontWeight = FontWeight.Bold, fontSize = SkUi.size(SkSize.LABEL_SIZE).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

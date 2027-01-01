@@ -3,8 +3,8 @@ package shiroikuma.sosa.diag
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
+import shiroikuma.sosa.sk.SkFiles
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -130,8 +130,8 @@ object Diag {
         return gone
     }
 
-    /** Where the export's directory picker opens first: "tmp" on the device's own storage. */
-    fun exportStart(): Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:tmp")
+    /** Where the choice of the export's directory begins: "tmp" on the device's own storage. */
+    fun exportStart(): Uri = Uri.fromFile(File(android.os.Environment.getExternalStorageDirectory(), "tmp"))
 
     /**
      * Copies every file into a new subdirectory of [tree], named by the time of the export.
@@ -140,13 +140,12 @@ object Diag {
     fun exportTo(context: Context, tree: Uri): Pair<String, Int> {
         val resolver = context.contentResolver
         val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date()) + "_$APP-diag"
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val target = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name) ?: error("no directory")
+        val target = SkFiles.subdirectory(context, SkFiles.root(tree), name)
         var copied = 0
         inventory(context).entries.forEach { entry ->
             // A type the provider knows no extension for keeps the name as it is given.
             val mime = when (entry.file.extension) { "txt" -> "text/plain"; "tsv" -> "text/tab-separated-values"; else -> "application/octet-stream" }
-            val document = DocumentsContract.createDocument(resolver, target, mime, entry.file.name) ?: return@forEach
+            val document = runCatching { SkFiles.create(context, target, mime, entry.file.name) }.getOrNull() ?: return@forEach
             resolver.openOutputStream(document)?.use { out -> entry.file.inputStream().use { it.copyTo(out) } } ?: return@forEach
             copied++
         }

@@ -83,6 +83,9 @@ class MainActivity : ComponentActivity() {
         @Volatile
         var inFront = false
             private set
+
+        /** Whether a screen of the app was made in this process already. */
+        private var running = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,6 +93,10 @@ class MainActivity : ComponentActivity() {
         SkUi.init(this)
         CaptureStore.init(this)
         ProjectStore.init(this)
+        // A start by hand: from the launcher, or from the recent apps after the process has ended. Read before a shared PDF is
+        // taken, which leaves the intent as one of an ordinary start.
+        val byHand = shiroikuma.sosa.sk.startedByHand(anew = savedInstanceState != null, firstInProcess = !running, action = intent?.action)
+        running = true
         if (savedInstanceState == null) { taken(intent); shared(intent) }
         // The theme can only say black before any code runs; from here on the role decides.
         window.setBackgroundDrawable(ColorDrawable(SkUi.argb(SkRole.GROUND)))
@@ -188,6 +195,8 @@ class MainActivity : ComponentActivity() {
                     ProcessDialog()
                     shiroikuma.sosa.ui.ExportDialog()
                     shiroikuma.sosa.ui.ImportDialog()
+                    shiroikuma.sosa.sk.SkShareHost()
+                    shiroikuma.sosa.sk.SkAccessAtStart(byHand)
                     SkToastHost(Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                 }
             }

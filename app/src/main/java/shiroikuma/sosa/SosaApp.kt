@@ -17,6 +17,7 @@ class SosaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         SkUi.init(this)
+        shiroikuma.sosa.sk.SkTagStore.load(this)
         Diag.init(this)
         CaptureStore.init(this)
         ProjectStore.init(this)

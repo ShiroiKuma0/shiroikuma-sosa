@@ -15,7 +15,7 @@ import org.json.JSONObject
 import shiroikuma.sosa.R
 
 /** The sections of the UI page a role, a measure or a font is set in. */
-enum class SkGroup { FOUNDATION, TEXT, BUTTONS, SWITCHES, DIALOGS, MENUS, LISTS, BARS, TOASTS, BOOKS, CAPTURE, SHOTS, FILTERS, SECTION_ICONS }
+enum class SkGroup { FOUNDATION, TEXT, BUTTONS, SWITCHES, DIALOGS, MENUS, LISTS, BARS, TOASTS, BOOKS, CAPTURE, SHOTS, FILTERS, FILES, SHARE, SECTION_ICONS }
 
 /**
  * The role table. The two primaries and the colours that carry a meaning are written in [Sk], once,
@@ -152,7 +152,42 @@ enum class SkRole(val key: String, val group: SkGroup, val default: Int, @String
     KIND_HAND("kind_hand", SkGroup.FILTERS, Sk.LIGHT_BLUE, R.string.sk_role_kind_hand),
     KIND_NONE("kind_none", SkGroup.FILTERS, Sk.RED, R.string.sk_role_kind_none),
 
+    // The file dialog: what it is open for, the directories, and the files that cannot be taken
+    FILE_SURROUND("file_surround", SkGroup.FILES, Sk.SURROUND, R.string.sk_role_file_surround),
+    FILE_SAVE("file_save", SkGroup.FILES, Sk.ORANGE, R.string.sk_role_file_save),
+    FILE_OPEN("file_open", SkGroup.FILES, Sk.LIGHT_BLUE, R.string.sk_role_file_open),
+    FILE_DIRECTORY("file_directory", SkGroup.FILES, Sk.HEAVY_BLUE, R.string.sk_role_file_directory),
+    FILE_NAME("file_name", SkGroup.FILES, Sk.LIGHT_BLUE, R.string.sk_role_file_name),
+    FILE_BOX_FRAME("file_box_frame", SkGroup.FILES, Sk.DARK_ACCENT, R.string.sk_role_file_box_frame),
+    FILE_MARK("file_mark", SkGroup.FILES, Sk.YELLOW, R.string.sk_role_file_mark),
+    FILE_BACK("file_back", SkGroup.FILES, Sk.SWITCH_OFF, R.string.sk_role_file_back),
+    FILE_TOOL("file_tool", SkGroup.FILES, Sk.YELLOW, R.string.sk_role_file_tool),
+    FILE_ROW_LINE("file_row_line", SkGroup.FILES, Sk.ROW_LINE, R.string.sk_role_file_row_line),
+    FILE_GRIP("file_grip", SkGroup.FILES, Sk.YELLOW, R.string.sk_role_file_grip),
+    SEARCH_NAME("search_name", SkGroup.FILES, Sk.ROSE, R.string.sk_role_search_name),
+    SEARCH_TAGS("search_tags", SkGroup.FILES, Sk.LIGHT_BLUE, R.string.sk_role_search_tags),
+    SEARCH_REGEX("search_regex", SkGroup.FILES, Sk.ORANGE, R.string.sk_role_search_regex),
+    SEARCH_HOW("search_how", SkGroup.FILES, Sk.HEAVY_BLUE, R.string.sk_role_search_how),
+    FOUND_KINDS("found_kinds", SkGroup.FILES, Sk.HEAVY_BLUE, R.string.sk_role_found_kinds),
+    FOUND_CODES("found_codes", SkGroup.FILES, Sk.YELLOW, R.string.sk_role_found_codes),
+    FOUND_YEARS("found_years", SkGroup.FILES, Sk.ORANGE, R.string.sk_role_found_years),
+    FOUND_DIRECTORIES("found_directories", SkGroup.FILES, Sk.WHITE, R.string.sk_role_found_directories),
+    FOUND_PICTURES("found_pictures", SkGroup.FILES, Sk.LIGHT_BLUE, R.string.sk_role_found_pictures),
+    FOUND_VIDEOS("found_videos", SkGroup.FILES, Sk.ROSE, R.string.sk_role_found_videos),
+    FOUND_AUDIO("found_audio", SkGroup.FILES, Sk.ORANGE, R.string.sk_role_found_audio),
+    FOUND_DOCUMENTS("found_documents", SkGroup.FILES, Sk.YELLOW, R.string.sk_role_found_documents),
+    FOUND_ARCHIVES("found_archives", SkGroup.FILES, Sk.SWITCH_OFF, R.string.sk_role_found_archives),
+    FOUND_APPS("found_apps", SkGroup.FILES, Sk.RED, R.string.sk_role_found_apps),
+    FOUND_OTHER("found_other", SkGroup.FILES, Sk.GREY, R.string.sk_role_found_other),
+
     // Section icons: what kind of thing a section of the page is
+    SHARE_GRIP("share_grip", SkGroup.SHARE, Sk.YELLOW, R.string.sk_role_share_grip),
+    SHARE_LINE("share_line", SkGroup.SHARE, Sk.DARK_ACCENT, R.string.sk_role_share_line),
+    SHARE_TILE("share_tile", SkGroup.SHARE, Sk.DARK_ACCENT, R.string.sk_role_share_tile),
+    SHARE_CAUTION("share_caution", SkGroup.SHARE, Sk.ORANGE, R.string.sk_role_share_caution),
+    COUNT_TEXT("count_text", SkGroup.SHARE, Sk.DIM_GOLD, R.string.sk_role_count_text),
+    COUNT_GROUND("count_ground", SkGroup.SHARE, Sk.BLACK, R.string.sk_role_count_ground),
+
     SEC_BASE("sec_base", SkGroup.SECTION_ICONS, Sk.YELLOW, R.string.sk_role_sec_base),
     SEC_CONTROLS("sec_controls", SkGroup.SECTION_ICONS, Sk.GREEN, R.string.sk_role_sec_controls),
     SEC_WORDS("sec_words", SkGroup.SECTION_ICONS, Sk.LIGHT_BLUE, R.string.sk_role_sec_words),
@@ -223,7 +258,10 @@ enum class SkFont(val key: String, @StringRes val label: Int, val default: Strin
 /** The values written once: the two primaries, and the colours that carry a meaning. */
 object Sk {
     const val YELLOW = 0xFFFFFF00.toInt()
+    const val WHITE = 0xFFFFFFFF.toInt()
+    const val GREY = 0xFF9E9E9E.toInt()
     const val BLACK = 0xFF000000.toInt()
+    const val SURROUND = 0xB3000000.toInt()
     const val DIM_GOLD = 0xFFC8C800.toInt()
     const val DARK_ACCENT = 0xFFB3B300.toInt()
     const val SWITCH_OFF = 0xFF8C8C00.toInt()
@@ -235,6 +273,8 @@ object Sk {
     const val ORANGE = 0xFFFF8000.toInt()
     const val ROSE = 0xFFFF3D7F.toInt()
     const val FAINT = 0xFF1C1C00.toInt()
+    /** The accent mixed 30 in 100 into the ground. */
+    const val ROW_LINE = 0xFF4D4D00.toInt()
     const val OLIVE = 0xFF5C5C00.toInt()
     const val CYAN = 0xFF00B8D4.toInt()
     const val VIOLET = 0xFF966EE6.toInt()
@@ -258,7 +298,15 @@ object SkUi {
     private const val EXPORT_DIR = "export_dir"
     private const val FILTERS = "filter_layout"
     private const val DIAG_KEEP_DAYS = "diag_keep_days"
+    private const val FILES_REFUSED = "files_refused"
     private const val RECENT_MAX = 12
+
+    /** The share dialog ([SkShareTargets]): the order of its pills, the hidden ones, the direct targets, what was changed on a pill. */
+    const val SHARE_ORDER = "share_order"
+    const val SHARE_HIDDEN = "share_hidden"
+    const val SHARE_LINKS = "share_links"
+    const val SHARE_EDITS = "share_edits"
+    private val TEXTS = setOf(SHARE_ORDER, SHARE_HIDDEN, SHARE_LINKS, SHARE_EDITS)
 
     /** The longest the diagnostics are kept for when a limit is set; 0 keeps everything. */
     const val DIAG_KEEP_MAX = 90
@@ -287,7 +335,7 @@ object SkUi {
     var filterLayout by mutableStateOf("")
         private set
 
-    /** The backup directory, as the tree address the system's directory picker gave; empty while none is set. */
+    /** The backup directory, as a path or as the tree address Android's picker gave ([SkFiles]); empty while none is set. */
     var exportDir by mutableStateOf("")
         private set
 
@@ -295,9 +343,31 @@ object SkUi {
     var diagKeepDays by mutableIntStateOf(0)
         private set
 
+    private val texts = mutableStateMapOf<String, String>()
+
+    /** One of the [TEXTS]; empty while it is not set. */
+    fun text(key: String): String = texts[key].orEmpty()
+
+    fun storeText(key: String, value: String) = storeTexts(mapOf(key to value))
+
+    /** Several that belong together, in one write. */
+    fun storeTexts(all: Map<String, String>) {
+        texts.putAll(all)
+        prefs?.edit()?.also { e -> all.forEach { (k, v) -> e.putString(k, v) } }?.apply()
+    }
+
     fun storeExportDir(tree: String) {
         exportDir = tree
         prefs?.edit()?.putString(EXPORT_DIR, tree)?.apply()
+    }
+
+    /** Whether the access to all files was refused: Android's picker then comes without a question. A thing of this install, never in a backup. */
+    var filesRefused by mutableStateOf(false)
+        private set
+
+    fun storeFilesRefused(refused: Boolean) {
+        filesRefused = refused
+        prefs?.edit()?.putBoolean(FILES_REFUSED, refused)?.apply()
     }
 
     fun storeDiagKeepDays(days: Int) {
@@ -324,7 +394,10 @@ object SkUi {
         openSections = csv(p.getString(OPEN, "")).toSet()
         exportDir = p.getString(EXPORT_DIR, "").orEmpty()
         filterLayout = p.getString(FILTERS, "").orEmpty()
+        filesRefused = p.getBoolean(FILES_REFUSED, false)
         diagKeepDays = p.getInt(DIAG_KEEP_DAYS, 0).coerceIn(0, DIAG_KEEP_MAX)
+        texts.clear()
+        TEXTS.forEach { k -> p.getString(k, null)?.let { texts[k] = it } }
         revision++
     }
 
@@ -446,7 +519,7 @@ object SkUi {
         SkSize.entries.forEach { s -> "s_${s.key}".let { k -> if (json.has(k)) (json.opt(k) as? Number)?.let { e.putInt(k, it.toInt().coerceIn(s.min, s.max)) } else e.remove(k) } }
         SkFont.entries.forEach { f -> "f_${f.key}".let { k -> (json.opt(k) as? String)?.let { e.putString(k, it) } ?: e.remove(k) } }
         DIAG_KEEP_DAYS.let { k -> (json.opt(k) as? Number)?.let { e.putInt(k, it.toInt().coerceIn(0, DIAG_KEEP_MAX)) } ?: e.remove(k) }
-        listOf(RECENT, ORDER, OPEN, LANGUAGE, FILTERS).forEach { k -> (json.opt(k) as? String)?.let { e.putString(k, it) } }
+        (listOf(RECENT, ORDER, OPEN, LANGUAGE, FILTERS) + TEXTS).forEach { k -> (json.opt(k) as? String)?.let { e.putString(k, it) } }
         e.commit()
         load()
     }

@@ -3,8 +3,6 @@ package shiroikuma.sosa.work
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +13,7 @@ import shiroikuma.sosa.R
 import shiroikuma.sosa.export.BookName
 import shiroikuma.sosa.export.Export
 import shiroikuma.sosa.project.Project
+import shiroikuma.sosa.sk.SkFiles
 import shiroikuma.sosa.sk.SkUi
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -118,10 +117,9 @@ object Exporter {
         }
     }.getOrDefault(emptyList())
 
-    /** The directory to offer in the picker: the one of the last export, named the way the picker takes a place to begin at. */
+    /** The directory to begin at: the one of the last export, a path or an address of Android's picker. */
     fun last(context: Context): Uri? = runCatching {
         context.getSharedPreferences(SkUi.APP_PREFS, Context.MODE_PRIVATE).getString(LAST, null)?.let { Uri.parse(it) }
-            ?.let { DocumentsContract.buildDocumentUri(it.authority, DocumentsContract.getTreeDocumentId(it)) }
     }.getOrNull()
 
     /** What the name of an exported file is put together by ([BookName]): set on the UI page, kept with the app's settings. */
@@ -143,11 +141,16 @@ object Exporter {
         return "D:" + SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(now) + String.format(Locale.ROOT, "%s%02d'%02d'", if (off < 0) "-" else "+", abs(off) / 60, abs(off) % 60)
     }
 
+    /** The files an export under the name [typed] writes, as they will be called. */
+    fun writes(context: Context, typed: String): List<String> = BookName.typed(typed).let { if (textFile(context)) listOf(it, beside(it)) else listOf(it) }
+    private fun beside(pdf: String) = pdf.removeSuffix(".pdf") + ".txt"
+
     /**
-     * Writes the book [id] into the directory [tree], which the system's picker gave, at the book's own quality, under the
-     * name [named] — as it was offered, or as it was changed in the dialog —, else under the name that is offered.
+     * Writes the book [id] into the directory [tree], a path or an address of Android's picker ([SkFiles]), at the book's own quality, under the
+     * name [named] — as it was offered, or as it was changed in the dialog —, else under the name that is offered. What is there already
+     * is replaced only with [replace], and only once the new file is whole; otherwise the new file gets a number.
      */
-    fun start(context: Context, id: String, tree: Uri, named: String? = null) {
+    fun start(context: Context, id: String, tree: Uri, named: String? = null, replace: Boolean = false) {
         val project = shiroikuma.sosa.project.ProjectStore.get(id) ?: return
         if (writing) return
         val app = context.applicationContext; val layer = layer(app); val beside = textFile(app)
@@ -156,14 +159,16 @@ object Exporter {
         book = id; outcome = null; stop = false; stopping = false; done = 0; total = pages.size; writing = true
         val producer = app.getString(R.string.app_name) + " " + (runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "")
         thread(name = "export") {
-            var doc: Uri? = null; var name = named?.takeIf { it.isNotBlank() }?.let { BookName.typed(it) } ?: offered(app, project)
+            var doc: Uri? = null; var txt: Uri? = null; var name = named?.takeIf { it.isNotBlank() }?.let { BookName.typed(it) } ?: offered(app, project)
             val end = try {
                 check(Processor.opencv) { "OpenCV is not there" }
                 check(pages.isNotEmpty()) { "no pages" }
-                val into = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                doc = checkNotNull(DocumentsContract.createDocument(app.contentResolver, into, "application/pdf", name)) { "the file could not be made there" }
+                val into = SkFiles.root(tree)
+                val over = replace && SkFiles.isPath(into)
+                fun made(mime: String, called: String) = SkFiles.create(app, into, mime, if (over) "$called.part" else called)
+                doc = made("application/pdf", name)
                 // the directory may have given the file another name, where one of this name was there already
-                runCatching { app.contentResolver.query(doc, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> name = n } } }
+                if (!over) SkFiles.name(app, doc)?.let { n -> name = n }
                 val size = checkNotNull(app.contentResolver.openOutputStream(doc, "w")) { "the file could not be opened" }.buffered(1 shl 16).use { out ->
                     Export.write(if (layer) pages else pages.map { Export.Page(it.file, it.text, it.density, side = it.side) }, out, project.full, project.author.trim(), producer.trim(), moment(), project.rightFirst, Export.level(project.quality), tags(project)) { n -> done = n; !stop }
                 }
@@ -173,16 +178,18 @@ object Exporter {
                     var text = ""
                     if (beside) {
                         val words = shiroikuma.sosa.export.TextFile.book(pages.map { it.said })
-                        val txt = checkNotNull(DocumentsContract.createDocument(app.contentResolver, into, "text/plain", name.removeSuffix(".pdf") + ".txt")) { "the text file could not be made there" }
-                        text = name.removeSuffix(".pdf") + ".txt"
-                        runCatching { app.contentResolver.query(txt, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> text = n } } }
+                        text = beside(name)
+                        txt = made("text/plain", text)
+                        if (!over) SkFiles.name(app, txt)?.let { n -> text = n }
                         checkNotNull(app.contentResolver.openOutputStream(txt, "w")) { "the text file could not be opened" }.use { it.write(words.toByteArray(Charsets.UTF_8)) }
                     }
+                    // from here on the new file stands in the old one's place, and is not to be deleted any more
+                    if (over) { SkFiles.replace(doc, name); doc = null; txt?.let { SkFiles.replace(it, text) }; txt = null }
                     Outcome(project.name, name, size, pages.size, false, "", text)
                 }
             } catch (e: Throwable) { Outcome(project.name, name, 0, done, false, e.message?.take(300) ?: e.toString().take(300)) }
             // a file that is not whole is not left behind
-            if (end.stopped || end.error.isNotEmpty()) doc?.let { d -> runCatching { DocumentsContract.deleteDocument(app.contentResolver, d) } }
+            if (end.stopped || end.error.isNotEmpty()) listOfNotNull(doc, txt).forEach { d -> SkFiles.delete(app, d) }
             outcome = end; writing = false; stopping = false
         }
     }

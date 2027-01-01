@@ -1,5 +1,88 @@
 # 白い熊 走査 — changelog
 
+## 0.18.0+000 — 2027-01-01
+
+### 白い熊 走査
+
+- 0.18.0+000 (not seen on the device before the build; the share dialog in the form 白い熊 made mandatory for every app on
+  2026-12-31):
+  - **Our own share dialog in place of the system's sheet**, where the app shares: the recorded diagnostics, in the section
+    “Diagnostics” of the UI page. Every app that takes the files is a pill with its own icon; held and moved, a pill finds its
+    place, which is kept; held and let go, it shows its menu.
+  - **Direct targets**: “Add…”, always the last pill, adds a place inside another app, such as a chat of 白い熊 GNU Jami or a
+    paired device of 白い熊 魔法絨毯, and brings hidden apps back. All files go there at once.
+  - **Every pill can be edited**: name, icon, colour, and with two switches the frame and the text in that colour; for a direct
+    target also where it sends to. A protected contact is shown in the editor first and kept only when it is added there.
+  - **The icon of a pill** can be one of 25 glyphs, the icon of any installed app (“App icon…”, a list to search, with 族 for
+    白い熊's own apps) or any picture (“Picture…”, its middle square). The last two are kept with the pill, so that they stay
+    when the app or the picture is gone.
+  - **The colour picker has a field for the colour's number** (`#RRGGBB`) beside its sliders, and keeps its preview in sight; for a
+    pill the preview is the pill itself. The colours of the UI page are chosen with the same picker.
+  - The section “Share dialog” on the UI page: its colours, and “Reset the arrangement”. Order, hidden apps, direct targets
+    and what was changed on a pill travel in Export / Import.
+  - **The access to all files is asked for when the app is started** and does not have it (白い熊's rule of 2026-12-31 for every
+    app): “Grant” opens Android's page, “Not now” goes on with Android's picker; the next start asks again. A start with a
+    PDF from another app does not ask.
+  - **Pictures are chosen among tiles**: the file dialog keeps a look of its own for them.
+  - **A filter held with a still finger says what it does** instead of being switched: its own tap took the lifting finger first.
+
+## 0.17.0+000 — 2026-12-31
+
+### 白い熊 走査
+
+- 0.17.0+000 (not seen on the device before the build; the search as 白い熊 approved it for every app on 2026-12-31: “I want it
+  everywhere - it's important.”):
+  - **The file dialog's search looks into every directory below** the open one, no longer only at the names in it. What it
+    finds stands by directory, each with its path and count. A file found further down is opened where it lies; a directory
+    found is entered with a tap; when saving, a tap on a file takes its name.
+  - **Three ways to search**, as pills under the field: by a part of the name; by tags, codes and years behind “ -- ”
+    (`sumo -- [227] 2019`, with `a|b` for either and `-a` for without); by a regular expression. Typing “ -- ” goes over to the
+    tags by itself; “Name” sets the tags aside, and “Tags” brings them back. “How to search” explains the way in use, with examples to tap.
+  - **Help with the tags**: the tags that fit what is being typed, the most used first, and “All tags” with every tag there is.
+  - **The filters** over what was found: kinds of file, codes, years, tags, untagged.
+  - **Tag list file** in the section “File dialog” of the UI page: the Org file all of 白い熊's apps share, by which “sumo” also
+    finds 相撲. It is only read. It travels in Export / Import with the app's settings.
+  - Colours of all of it in the same section. The rules by which names are read are those of 白い熊 書類管理
+    (`sk/SkTagNames.kt`), taken over unchanged.
+
+## 0.16.0+000 — 2026-12-31
+
+### 白い熊 走査
+
+- 0.16.0+000 (not seen on the device before the build; the file dialog's common form as 白い熊 approved it for every app on
+  2026-12-31):
+  - **Five looks of the list** in the file dialog: columns, one column, compact (one line an entry), tiles, large tiles. The
+    look is remembered apart for saving, opening and choosing a directory. Tiles show pictures and videos as they look and
+    packages by their icon; every kind of file has an icon of its own.
+  - **The list is tight**, with a thin line between the entries; every entry shows when it was changed, a file its size.
+  - **The places** open from the first step of the path: the storages, up to six directories used last, and “Type a path” —
+    also behind a long press on the path. The dialog begins where it was used last, unless the place that asks names a
+    directory.
+  - **A grip at the right edge** of a list that does not fit, to be dragged.
+  - The tools over the path are search, order (new: by kind), look and hidden files; each shows by its icon how it stands.
+    The buttons for the directory above and for the storages are gone: the path and the places do that. Back closes the
+    dialog, no longer going back through the directories.
+  - **A file that is there can be replaced** when a book is exported: a tap on it takes its name, and “Save” asks first. The
+    old file stays until the new one is whole; a text file beside the PDF is asked for and replaced with it. Where Android's
+    picker is used, a name that is taken gets a number, as before.
+  - Colours of the tools, of the line between the entries and of the grip in the section “File dialog” of the UI page.
+
+## 0.15.0+000 — 2026-12-31
+
+### 白い熊 走査
+
+- 0.15.0+000 (not seen on the device before the build; 白い熊, 2026-12-31: “Instruct Sōsa to rebuild its file saving and opening
+  parts as per the new specifications.”)
+  - **The app has its own file dialog**, in the form every sister app takes over: almost the whole screen, with the path,
+    the room left on the storage and the list in a box. It saves the book's PDF (the name can be changed there too),
+    opens a PDF, a backup or a font file — a tap marks the file, “Open” takes it — and chooses the backup directory and
+    the one for the diagnostics. The list can be searched, sorted by name, date or size, and show hidden files.
+  - **It needs “Access to all files”**, which the app asks for when the dialog is first needed. Refused, Android's picker
+    comes as before, without asking again; the section “File dialog” of the UI page gives the access later, and holds the
+    dialog's colours.
+  - Directories chosen in Android's picker before go on working. A file is never overwritten: a name that is taken gets
+    a number, as before.
+
 ## 0.14.1+003 — 2026-12-29
 
 ### 白い熊 走査

@@ -145,12 +145,12 @@ fun BooksScreen(onOpen: (String) -> Unit, onOpenUi: () -> Unit) {
         // A book begins empty, or with the pages of a PDF.
         val context = androidx.compose.ui.platform.LocalContext.current
         val busy = stringResource(R.string.import_busy)
-        val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null && !shiroikuma.sosa.work.Importer.take(context, uri)) shiroikuma.sosa.sk.SkToast.show(busy)
+        val pick = shiroikuma.sosa.sk.rememberFileChoice(shiroikuma.sosa.sk.SkFileKind.PDF) { uri ->
+            if (!shiroikuma.sosa.work.Importer.take(context, uri)) shiroikuma.sosa.sk.SkToast.show(busy)
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SkPill(stringResource(R.string.book_new), main = true, icon = Icons.Rounded.Add, iconTint = SkUi.color(SkRole.BOOK_NEW_ICON), enabled = ProjectStore.available) { naming = true }
-            SkPill(stringResource(R.string.book_import), opens = true, icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = ProjectStore.available) { pick.launch(arrayOf("application/pdf")) }
+            SkPill(stringResource(R.string.book_import), opens = true, icon = Icons.Rounded.PictureAsPdf, iconTint = SkUi.color(SkRole.ICON_SHARE), enabled = ProjectStore.available) { pick() }
         }
         val note = when {
             !ProjectStore.available -> stringResource(R.string.storage_missing)

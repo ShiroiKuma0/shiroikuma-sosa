@@ -1,8 +1,6 @@
 package shiroikuma.sosa.sk
 
 import android.app.Activity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,7 +31,12 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,57 +56,97 @@ import androidx.compose.ui.unit.dp
 import shiroikuma.sosa.R
 import shiroikuma.sosa.sk.m3.Slider
 
-/**
- * The colour picker of [role]: the boxes of the colours chosen before (one tap takes one), a
- * preview, and four sliders — red, green, blue and alpha. The colour is applied while a slider
- * moves, so the page behind shows it at once; Cancel puts back what was there.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** The colour picker of [role]. The colour is applied while a slider moves, so the page behind shows it at once; Cancel puts back what was there. */
 @Composable
 internal fun SkColorDialog(role: SkRole, onDismiss: () -> Unit) {
     val wasSet = remember { SkUi.isSet(role) }
     val before = remember { SkUi.argb(role) }
-    var argb by remember { mutableIntStateOf(before) }
-    fun apply(v: Int) { argb = v; SkUi.setColor(role, v) }
-    fun cancel() { if (wasSet) SkUi.setColor(role, before) else SkUi.resetColor(role); onDismiss() }
+    SkColorPicker(
+        stringResource(role.label), before, default = role.default,
+        onChange = { SkUi.setColor(role, it) },
+        onCancel = { if (wasSet) SkUi.setColor(role, before) else SkUi.resetColor(role); onDismiss() },
+    ) { if (it == role.default) SkUi.resetColor(role); onDismiss() }
+}
+
+/**
+ * Asks for a colour, beginning with [start]. At the top the [preview], which follows every movement and stays in sight; then
+ * the [swatches], or the colours chosen before (one tap takes one); the sliders — red, green, blue and, with [alpha], how
+ * solid it is —; and the colour as a number, to be read or written. All of them follow each other. With a [default] there is
+ * a pill that goes back to it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SkColorPicker(title: String, start: Int, default: Int? = null, alpha: Boolean = true, swatches: List<Int>? = null, preview: @Composable (Int) -> Unit = { ColorSample(it) }, onChange: (Int) -> Unit = {}, onCancel: () -> Unit, onPicked: (Int) -> Unit) {
+    var argb by remember { mutableIntStateOf(start) }
+    fun apply(v: Int) { argb = v; onChange(v) }
     SkDialog(
-        onDismiss = { cancel() },
-        title = stringResource(role.label),
+        onDismiss = onCancel,
+        title = title,
         icon = Icons.Rounded.Palette,
         wide = true,
+        pinned = { preview(argb); Spacer(Modifier.height(12.dp)) },
         buttons = {
-            SkPill(stringResource(R.string.sk_ui_reset_default), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CALL)) { apply(role.default); SkUi.resetColor(role) }
-            SkPill(stringResource(R.string.sk_cancel)) { cancel() }
-            SkPill(stringResource(R.string.sk_ok), main = true) { SkUi.rememberColor(argb); if (argb == role.default) SkUi.resetColor(role); onDismiss() }
+            if (default != null) SkPill(stringResource(R.string.sk_ui_reset_default), icon = Icons.Rounded.RestartAlt, iconTint = SkUi.color(SkRole.ICON_CALL)) { apply(default) }
+            SkPill(stringResource(R.string.sk_cancel)) { onCancel() }
+            SkPill(stringResource(R.string.sk_ok), main = true) { SkUi.rememberColor(argb); onPicked(argb) }
         },
     ) {
         // The colours chosen before, newest first; the two primaries stand in until there are some.
-        val recent = SkUi.recentColors.ifEmpty { listOf(Sk.YELLOW, Sk.BLACK) }
-        Text(stringResource(R.string.sk_ui_color_recent), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp())
-        Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            recent.forEach { c -> SkSwatch(Color(c), 34.dp, Modifier.clickable { apply(c) }) }
+        val colours = stringResource(R.string.sk_share_color)
+        val recent = swatches ?: SkUi.recentColors.ifEmpty { listOf(Sk.YELLOW, Sk.BLACK) }
+        if (swatches == null) {
+            Text(stringResource(R.string.sk_ui_color_recent), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp())
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        // The preview: the colour as a ground, as a frame and as text, on the page's ground.
-        val shape = RoundedCornerShape(12.dp)
-        Row(
-            Modifier.fillMaxWidth().clip(shape).background(SkUi.color(SkRole.GROUND)).border(1.25.dp, SkUi.color(SkRole.DIALOG_FRAME), shape).padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(8.dp)).background(Color(argb)))
-            Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(8.dp)).border(3.dp, Color(argb), RoundedCornerShape(8.dp)))
-            Column {
-                Text(stringResource(R.string.sk_ui_color_sample), color = Color(argb), fontSize = labelSp(), fontWeight = FontWeight.Bold)
-                Text(skHex(argb), color = Color(argb), fontSize = noteSp(), fontFamily = FontFamily.Monospace)
-            }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            recent.forEachIndexed { i, c -> SkSwatch(Color(c), 34.dp, Modifier.selectable(c == argb, role = Role.RadioButton) { apply(c) }.semantics { contentDescription = "$colours ${i + 1}" }, chosen = c == argb) }
         }
         Spacer(Modifier.height(8.dp))
         Channel(stringResource(R.string.sk_ui_color_red), (argb shr 16) and 0xFF) { apply((argb and 0xFF00FFFF.toInt()) or (it shl 16)) }
         Channel(stringResource(R.string.sk_ui_color_green), (argb shr 8) and 0xFF) { apply((argb and 0xFFFF00FF.toInt()) or (it shl 8)) }
         Channel(stringResource(R.string.sk_ui_color_blue), argb and 0xFF) { apply((argb and 0xFFFFFF00.toInt()) or it) }
-        Channel(stringResource(R.string.sk_ui_color_alpha), (argb ushr 24) and 0xFF) { apply((argb and 0x00FFFFFF) or (it shl 24)) }
+        if (alpha) Channel(stringResource(R.string.sk_ui_color_alpha), (argb ushr 24) and 0xFF) { apply((argb and 0x00FFFFFF) or (it shl 24)) }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SkSwatch(Color(argb), 34.dp)
+            Spacer(Modifier.width(8.dp))
+            HexField(argb, alpha) { apply(it) }
+        }
     }
+}
+
+/** The colour as a ground, as a frame and as text, on the page's ground. */
+@Composable
+private fun ColorSample(argb: Int) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(SkUi.color(SkRole.GROUND)).border(1.25.dp, SkUi.color(SkRole.DIALOG_FRAME), shape).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(8.dp)).background(Color(argb)))
+        Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(8.dp)).border(3.dp, Color(argb), RoundedCornerShape(8.dp)))
+        Column {
+            Text(stringResource(R.string.sk_ui_color_sample), color = Color(argb), fontSize = labelSp(), fontWeight = FontWeight.Bold)
+            Text(skHex(argb), color = Color(argb), fontSize = noteSp(), fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+/** A colour written as #RRGGBB, or with [alpha] also as #AARRGGBB; null while it is not one. */
+internal fun skReadHex(text: String, alpha: Boolean): Int? {
+    val digits = text.trim().removePrefix("#")
+    if (digits.any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) return null
+    return when (digits.length) { 6 -> digits.toLong(16).toInt() or 0xFF000000.toInt(); 8 -> if (alpha) digits.toLong(16).toInt() else null; else -> null }
+}
+
+/** The number of the colour. What is being typed stays as it is, and counts as soon as it is a colour; any other change is written into it. */
+@Composable
+private fun HexField(argb: Int, alpha: Boolean, onChange: (Int) -> Unit) {
+    fun written(v: Int) = if (alpha) skHex(v) else "#" + skHex(v).takeLast(6)
+    var text by remember { mutableStateOf(written(argb)) }
+    LaunchedEffect(argb) { if (skReadHex(text, alpha) != argb) text = written(argb) }
+    val hint = if (alpha) "#AARRGGBB" else "#RRGGBB"
+    SkTextField(text, { typed -> text = typed.trim().take(9); skReadHex(text, alpha)?.takeIf { it != argb }?.let(onChange) }, singleLine = true, hint = hint)
 }
 
 @Composable
@@ -136,8 +179,7 @@ internal fun SkFontDialog(font: SkFont, onDismiss: () -> Unit) {
     val current = SkUi.font(font)
     // A failed import is said inside the dialog: a message of the page behind would be hidden by it.
     var failed by remember { mutableStateOf(false) }
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val import = rememberFileChoice(SkFileKind.FONT) { uri ->
         val id = SkFonts.import(context, uri)
         failed = id == null
         if (id != null) { SkUi.fontsChanged(); SkUi.setFont(font, id) }
@@ -150,7 +192,7 @@ internal fun SkFontDialog(font: SkFont, onDismiss: () -> Unit) {
         buttons = { SkPill(stringResource(R.string.sk_ui_close), main = true, onClick = onDismiss) },
     ) {
         SkPill(stringResource(R.string.sk_ui_font_import), opens = true, icon = Icons.Rounded.FileOpen, iconTint = SkUi.color(SkRole.ICON_SHARE)) {
-            import.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/vnd.ms-opentype", "application/octet-stream", "*/*"))
+            import()
         }
         Text(stringResource(R.string.sk_ui_font_import_note), color = SkUi.color(SkRole.TEXT_NOTE), fontSize = noteSp(), modifier = Modifier.padding(top = 3.dp, bottom = if (failed) 2.dp else 8.dp))
         if (failed) Text(stringResource(R.string.sk_ui_font_import_failed), color = SkUi.color(SkRole.TEXT_UNSET), fontSize = noteSp(), modifier = Modifier.padding(bottom = 8.dp))

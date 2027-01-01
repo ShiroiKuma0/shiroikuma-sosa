@@ -3,7 +3,6 @@ package shiroikuma.sosa.sk
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -255,18 +254,16 @@ object SkBackup {
      * that nothing half-written ever looks like a backup.
      */
     fun exportToTree(context: Context, tree: Uri, categories: Set<Cat>): Written {
-        val resolver = context.contentResolver
         val name = fileName()
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         var part: Uri? = null
         try {
-            part = DocumentsContract.createDocument(resolver, parent, MIME_ZIP, "$name.part") ?: error("no document")
-            val counter = Counting(resolver.openOutputStream(part) ?: error("no stream"))
+            part = SkFiles.create(context, SkFiles.root(tree), MIME_ZIP, "$name.part")
+            val counter = Counting(context.contentResolver.openOutputStream(part) ?: error("no stream"))
             val written = writeZip(context, categories, counter)
-            DocumentsContract.renameDocument(resolver, part, name) ?: error("no rename")
+            part = SkFiles.rename(context, part, name)
             return Written(name, counter.count, written.size)
         } catch (e: Exception) {
-            part?.let { runCatching { DocumentsContract.deleteDocument(resolver, it) } }
+            part?.let { SkFiles.delete(context, it) }
             throw e
         }
     }
@@ -377,7 +374,7 @@ object SkBackup {
             app?.let { prefsFromJson(context, SkUi.APP_PREFS, it) }
             diag?.let { prefsFromJson(context, DIAG_PREFS, it) }
             if (added.isNotEmpty()) ProjectStore.reload()
-            SkUi.init(context)
+            SkUi.init(context); SkTagStore.load(context)
             ui?.let { SkUi.fromJson(it); SkLanguage.applyStored(context) }
             if (fonts) SkUi.fontsChanged()
             return Restored(listOfNotNull(ui, app, fonts.takeIf { it }, (added.size + left.size).takeIf { it > 0 }).size, added, left)
@@ -386,30 +383,15 @@ object SkBackup {
 
     // ------------------------------------------------------------------ the directory
 
-    /** Keeps the right to the directory the picker returned, across restarts. */
+    /** Keeps the directory that was chosen; the right to one of Android's picker is kept across restarts too. */
     fun keep(context: Context, tree: Uri) {
-        context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        if (!SkFiles.isPath(tree)) context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         SkUi.storeExportDir(tree.toString())
     }
 
-    /** The directory as a person reads it: "Backups" of "primary:Backups", or the whole id. */
-    fun directoryName(tree: String): String = runCatching {
-        DocumentsContract.getTreeDocumentId(Uri.parse(tree)).substringAfter(':').ifBlank { DocumentsContract.getTreeDocumentId(Uri.parse(tree)) }
-    }.getOrDefault(tree)
-
     /** The newest complete backup in the directory, with its time; a ".part" is never one. */
     fun newest(context: Context, tree: Uri): Pair<String, Long>? = runCatching {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        var best: Pair<String, Long>? = null
-        context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_LAST_MODIFIED), null, null, null)?.use { c ->
-            while (c.moveToNext()) {
-                val name = c.getString(0) ?: continue
-                if (!name.startsWith(FILE_PREFIX) || !name.endsWith(".zip")) continue
-                val modified = c.getLong(1)
-                if (best == null || modified > best!!.second) best = name to modified
-            }
-        }
-        best
+        SkFiles.files(context, tree).filter { (name, _) -> name.startsWith(FILE_PREFIX) && name.endsWith(".zip") }.maxByOrNull { it.second }
     }.getOrNull()
 
     fun stamp(millis: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(Date(millis))
