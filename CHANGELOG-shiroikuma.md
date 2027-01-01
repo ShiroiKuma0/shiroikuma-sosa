@@ -25,11 +25,6 @@
     PDF from another app does not ask.
   - **Pictures are chosen among tiles**: the file dialog keeps a look of its own for them.
   - **A filter held with a still finger says what it does** instead of being switched: its own tap took the lifting finger first.
-
-## 0.17.0+000 — 2026-12-31
-
-### 白い熊 走査
-
 - 0.17.0+000 (not seen on the device before the build; the search as 白い熊 approved it for every app on 2026-12-31: “I want it
   everywhere - it's important.”):
   - **The file dialog's search looks into every directory below** the open one, no longer only at the names in it. What it
@@ -44,11 +39,6 @@
     finds 相撲. It is only read. It travels in Export / Import with the app's settings.
   - Colours of all of it in the same section. The rules by which names are read are those of 白い熊 書類管理
     (`sk/SkTagNames.kt`), taken over unchanged.
-
-## 0.16.0+000 — 2026-12-31
-
-### 白い熊 走査
-
 - 0.16.0+000 (not seen on the device before the build; the file dialog's common form as 白い熊 approved it for every app on
   2026-12-31):
   - **Five looks of the list** in the file dialog: columns, one column, compact (one line an entry), tiles, large tiles. The
@@ -66,11 +56,6 @@
     old file stays until the new one is whole; a text file beside the PDF is asked for and replaced with it. Where Android's
     picker is used, a name that is taken gets a number, as before.
   - Colours of the tools, of the line between the entries and of the grip in the section “File dialog” of the UI page.
-
-## 0.15.0+000 — 2026-12-31
-
-### 白い熊 走査
-
 - 0.15.0+000 (not seen on the device before the build; 白い熊, 2026-12-31: “Instruct Sōsa to rebuild its file saving and opening
   parts as per the new specifications.”)
   - **The app has its own file dialog**, in the form every sister app takes over: almost the whole screen, with the path,
@@ -82,15 +67,15 @@
     dialog's colours.
   - Directories chosen in Android's picker before go on working. A file is never overwritten: a name that is taken gets
     a number, as before.
-
-## 0.14.1+003 — 2026-12-29
-
-### 白い熊 走査
-
 - 0.14.1+003 (not seen on the device before the build; 白い熊, 2026-12-29: “retake-both-sides should be visible here too.”):
   - **“Retake both pages” stands under the page itself**, right behind “Retake”, on a page of a photographed spread —
     no longer behind “More”, where it stood under the book's heading. On the folded screen the foot of such a page has
     three rows of pills instead of two.
+
+## 0.14.1+002 — 2026-12-27
+
+### 白い熊 走査
+
 - 0.14.1+002 (not seen on the device before the build; 白い熊, 2026-12-27: “Spárovat s…” in a page's menu):
   - **“Pair with…” in a page's menu in the grid of pages.** The page waits, in a thick frame of the pair's colour, and a
     toast says to tap the page that faces it; a tap on the page right before or after it makes the two a pair — the

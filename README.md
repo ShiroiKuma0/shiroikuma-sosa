@@ -8,7 +8,7 @@
 
 The pages are made behind the shots while the next ones are taken: found, flattened, split, levelled and cut — and their text is read, on the phone itself.
 
-**📥 Latest release: [`0.14.1+002`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
+**📥 Latest release: [`0.18.0+000`](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases/latest)** — [all releases »](https://github.com/ShiroiKuma0/shiroikuma-sosa/releases)
 
 </div>
 
@@ -116,7 +116,17 @@ with it.
   file, to another phone or back after a new install. An import never overwrites a book: one
   that is there already is left alone, or comes in beside it as a copy. Every book says how
   much room it takes.
-- **Nothing leaves the phone.** The app has no network permission; the models are inside it.
+- **A file dialog of its own.** Saving a book, opening a PDF or a backup, choosing a directory: one
+  dialog over almost the whole screen, with five looks from columns to large tiles, the places
+  used last, and a question before a file is replaced. It needs the access to all files, which
+  the app asks for at the start; refused, Android's picker does the work.
+- **A search that goes all the way down.** It looks into every directory below the open one: by a
+  part of the name, by tags, codes and years (`sumo -- [227] 2019`), or by a regular expression —
+  with the tags offered while you type, and filters over what was found.
+- **A share dialog of its own** for the recorded diagnostics: every app a pill, in the order you
+  carry them into, with direct targets such as one chat, and a name, icon and colour of your
+  choice for each.
+- **Nothing leaves the phone by itself.** The app has no network permission; the models are inside it.
 - **Black and yellow, and every colour and measure adjustable** on the app's UI page. English,
   Japanese and Czech.
 
